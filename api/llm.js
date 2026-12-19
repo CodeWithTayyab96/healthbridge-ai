@@ -17,7 +17,7 @@
  */
 
 var UPSTREAM_URL = 'https://api.groq.com/openai/v1/chat/completions';
-var DEFAULT_MODEL = 'llama-3.3-70b-versatile';
+var DEFAULT_MODEL = 'openai/gpt-oss-120b';
 
 /* Exact canonical tag list from data.js (verified by tests/api-llm.test.mjs) */
 var ALLOWED_TAGS = [

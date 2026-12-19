@@ -233,7 +233,7 @@ async function main() {
     eq(init.method, 'POST');
     eq(init.headers.Authorization, 'Bearer ' + FAKE_KEY);
     const payload = JSON.parse(init.body);
-    eq(payload.model, 'llama-3.3-70b-versatile');
+    eq(payload.model, 'openai/gpt-oss-120b');
     eq(payload.temperature, 0);
     eq(payload.max_tokens, 300);
     eq(payload.response_format, { type: 'json_object' });
