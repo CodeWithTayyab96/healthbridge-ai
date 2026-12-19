@@ -604,6 +604,14 @@
     status_running: { en: 'Working...', rm: 'Kaam jaari...', ur: 'کام جاری...' },
     status_done: { en: 'Done', rm: 'Mukammal', ur: 'مکمل' },
     status_skipped: { en: 'Skipped', rm: 'Chhora gaya', ur: 'چھوڑ دیا گیا' },
+    out_offlineMode: { en: 'Offline dictionary mode', rm: 'Offline dictionary mode', ur: 'آف لائن ڈکشنری موڈ' },
+    out_aiUnderstood: { en: 'AI understood', rm: 'AI ne samjha', ur: 'AI نے سمجھا' },
+    out_override_aiFlag: { en: 'AI intake flagged emergency wording', rm: 'AI intake ne emergency wali baat batayi', ur: 'AI انٹیک نے ایمرجنسی کی بات بتائی' },
+    why_aiEmergency: {
+      en: 'The AI intake flagged possible emergency wording in your message. This can only raise the level, never lower it.',
+      rm: 'AI intake ne aap ke message mein possible emergency wali baat batayi. Ye level sirf barha sakta hai, kam nahi kar sakta.',
+      ur: 'AI انٹیک نے آپ کے پیغام میں ممکنہ ایمرجنسی کی بات بتائی۔ یہ درجہ صرف بڑھا سکتا ہے، کم نہیں کر سکتا۔'
+    },
     out_found: { en: 'Signs found', rm: 'Alamaat milin', ur: 'علامات ملیں' },
     out_noSigns: { en: 'no clear symptom words found', rm: 'koi wazeh alamaat nahi milin', ur: 'کوئی واضح علامت نہیں ملی' },
     out_notSelected: { en: 'not selected', rm: 'select nahi kiya', ur: 'منتخب نہیں' },

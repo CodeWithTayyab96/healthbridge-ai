@@ -1,5 +1,9 @@
 /* HealthBridge AI - app logic
- * Plain JS, no framework, no network. Everything runs on this device.
+ * Plain JS, no framework, no build step. Dictionary intake, red-flag override, local guideline
+ * retrieval, guidance, navigation and follow-up all run on this device and work fully offline.
+ * Optional AI intake: the browser may call the same-origin /api/llm endpoint (6 second cap) to
+ * add symptom tags and an "AI understood" summary. It can only escalate to Red with validated
+ * evidence, never lower the level, never give guidance. Any failure falls back to dictionary mode.
  * Safety: deterministic red-flag override, RAG over local guidelines,
  * uncertainty escalates, never a diagnosis, never a medicine name or dose.
  */
@@ -19,6 +23,7 @@
     lang: 'en',
     answers: { ageGroup: null, duration: null, severity: null, pregnant: null },
     input: null,
+    ai: null,
     result: null,
     followUpAnswer: null,
     showFollowQuestion: false,
@@ -142,10 +147,121 @@
     return out;
   }
 
+  /* ---------- optional AI intake layer (same-origin /api/llm, 6s cap, never required) ----------
+   * What comes back from /api/llm is validated again here: tags must be in the existing allowed
+   * tag list (max 8), possibleEmergency needs evidence that is a real substring of the input, and
+   * summaries that look like a medicine, dosage, diagnosis or a "you are fine" claim are dropped.
+   * The result is only extra intake context. Risk, guidance, facility and follow-up stay exactly
+   * as the deterministic pipeline below computes them. */
+  var LLM_CLIENT_TIMEOUT_MS = 6000;
+  var LLM_MAX_TAGS = 8;
+  var LLM_MAX_SUMMARY = 200;
+
+  function llmUnavailable() {
+    return { mode: 'dictionary', tags: [], possibleEmergency: false, evidence: '', summary: '' };
+  }
+
+  function llmNormalize(s) {
+    return String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+
+  function llmStripWrappingQuotes(s) {
+    return String(s == null ? '' : s).trim().replace(/^["'\u00AB\u00BB\u201C\u201D\u2018\u2019\s]+/, '').replace(/["'\u00AB\u00BB\u201C\u201D\u2018\u2019\s]+$/, '');
+  }
+
+  function llmEvidenceInText(evidence, text) {
+    var ev = llmNormalize(llmStripWrappingQuotes(evidence));
+    if (!ev) return false;
+    var hay = llmNormalize(text);
+    if (hay.indexOf(ev) !== -1) return true;
+    var trimmed = ev.replace(/[.,;:!?]+$/g, '').trim();
+    return trimmed.length >= 2 && hay.indexOf(trimmed) !== -1;
+  }
+
+  var LLM_BAD_SUMMARY = /(paracetamol|panadol|calpol|acetaminophen|ibuprofen|brufen|aspirin|disprin|antibiotic|amoxicillin|azithromycin|augmentin|metronidazole|flagyl|oral rehydration|\bors\b|tablet|capsule|syrup|injection|\bdose\b|dosage|\bmg\b|\bml\b|\bmcg\b|milligram|millilitre|milliliter|\bdawai\b|\bdawa\b|\bgoli\b|گولی|دوائی|دوا|تشخیص|diagnos|tashkhees|you have|you've got|suffering from|prescrib|prescription|typhoid|pneumonia|malaria|dengue|gastroenteritis|influenza|stroke|heart attack|diabetes|hypertension|migraine|anemia|anaemia|epilepsy|sepsis|appendicitis|covid|hepatitis|tuberculosis|no emergency|not an emergency|not emergency|nothing serious|not serious|you are fine|you're fine|all fine|harmless|do not worry|don't worry|\b\d+\s*(mg|ml|mcg|g|tablets?|capsules?|drops?)\b)/i;
+
+  function sanitizeLlmResponse(data, rawText) {
+    var fallback = llmUnavailable();
+    if (!data || typeof data !== 'object') return fallback;
+    if (data.configured !== true || data.available !== true) return fallback;
+    var tags = [];
+    if (Object.prototype.toString.call(data.tags) === '[object Array]') {
+      for (var i = 0; i < data.tags.length && tags.length < LLM_MAX_TAGS; i++) {
+        var tg = data.tags[i];
+        if (typeof tg !== 'string') continue;
+        tg = tg.trim().toLowerCase();
+        if (D.TAG_LABELS[tg] && tags.indexOf(tg) === -1) tags.push(tg);
+      }
+    }
+    var possibleEmergency = data.possibleEmergency === true;
+    var evidence = '';
+    if (possibleEmergency) {
+      if (typeof data.evidence === 'string' && llmEvidenceInText(data.evidence, rawText)) {
+        evidence = llmStripWrappingQuotes(data.evidence).replace(/\s+/g, ' ').trim();
+      } else {
+        possibleEmergency = false;
+      }
+    }
+    var summary = '';
+    if (typeof data.summary === 'string') {
+      summary = data.summary.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (summary.length > LLM_MAX_SUMMARY) summary = summary.slice(0, LLM_MAX_SUMMARY).trim();
+      if (LLM_BAD_SUMMARY.test(summary)) summary = '';
+    }
+    if (!tags.length && !possibleEmergency && !summary) return fallback;
+    return { mode: 'llm', tags: tags, possibleEmergency: possibleEmergency, evidence: evidence, summary: summary };
+  }
+
+  /* Calls the same-origin endpoint. Always resolves (never rejects) within the 6 second cap. */
+  function callLlm(text, language) {
+    var unavailable = llmUnavailable();
+    try {
+      if (typeof fetch !== 'function' || typeof AbortController !== 'function') return Promise.resolve(unavailable);
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(unavailable);
+    } catch (e) { return Promise.resolve(unavailable); }
+    var rawText = String(text || '');
+    var controller = new AbortController();
+    var timer = null;
+    var timeoutPromise = new Promise(function (resolve) {
+      timer = setTimeout(function () {
+        try { controller.abort(); } catch (e) {}
+        resolve(unavailable);
+      }, LLM_CLIENT_TIMEOUT_MS);
+    });
+    var requestPromise;
+    try {
+      requestPromise = fetch('/api/llm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: rawText.slice(0, 500), language: language || 'en' }),
+        signal: controller.signal
+      }).then(function (resp) {
+        if (!resp || !resp.ok) return unavailable;
+        return resp.json().then(function (data) { return sanitizeLlmResponse(data, rawText); });
+      }).catch(function () { return unavailable; });
+    } catch (e) {
+      requestPromise = Promise.resolve(unavailable);
+    }
+    return Promise.race([requestPromise, timeoutPromise]).then(function (r) {
+      if (timer) clearTimeout(timer);
+      return r || unavailable;
+    }, function () {
+      if (timer) clearTimeout(timer);
+      return unavailable;
+    });
+  }
+
   /* ---------- the 6-agent pipeline (deterministic, synchronous) ---------- */
-  function analyze(input) {
+  function analyze(input, ai) {
+    var aiCtx = ai || llmUnavailable();
     var tagInfo = matchSymptoms(input.text || '');
     var tags = tagInfo.tags;
+    /* Union of dictionary tags and validated AI tags (allowed list only) */
+    if (aiCtx.tags && aiCtx.tags.length) {
+      aiCtx.tags.forEach(function (tg) {
+        if (D.TAG_LABELS[tg] && tags.indexOf(tg) === -1) tags.push(tg);
+      });
+    }
     var pregnant = (input.pregnant === 'yes') || tagInfo.pregnantMention;
     var ctx = { ageGroup: input.ageGroup, duration: input.duration, severity: input.severity, pregnant: pregnant };
     function hasTag(tg) { return tags.indexOf(tg) !== -1; }
@@ -200,6 +316,17 @@
       }
     }
 
+    /* AI intake escalation: possible emergency wording the dictionary missed. Escalation only:
+     * it never lowers or softens the deterministic result, and needs evidence quoted from the text. */
+    var aiFlagged = !!(aiCtx.possibleEmergency && aiCtx.evidence && llmEvidenceInText(aiCtx.evidence, input.text || ''));
+    var aiEscalated = false;
+    if (aiFlagged && !overrideHit) {
+      risk = 'red';
+      overrideHit = true;
+      aiEscalated = true;
+      overrideReasons.push(D.UI.why_aiEmergency);
+    }
+
     /* Agent 6 (state): follow-up "worse" re-runs triage one level higher */
     var baseRisk = risk;
     var finalRisk = risk;
@@ -249,6 +376,13 @@
         pregnantRaw: input.pregnant || null
       },
       tags: tags,
+      ai: {
+        mode: aiCtx.mode === 'llm' ? 'llm' : 'dictionary',
+        summary: aiCtx.summary || '',
+        flagged: aiFlagged,
+        escalated: aiEscalated,
+        evidence: aiCtx.evidence || ''
+      },
       pregnant: pregnant,
       overrideHit: overrideHit,
       overrideReasons: overrideReasons,
@@ -280,14 +414,21 @@
     parts.push(optLabel('opt_', a.severity));
     if (a.pregnant) parts.push(ui('opt_yes'));
     if (!a.ageGroup || !a.duration || !a.severity) parts.push(ui('out_safer'));
-    steps.push({ key: 'intake', status: 'done', out: parts.join(' \u00B7 ') });
+    var intakeMode = (res.ai && res.ai.mode === 'llm' && res.ai.summary)
+      ? (ui('out_aiUnderstood') + ': ' + res.ai.summary)
+      : ui('out_offlineMode');
+    steps.push({ key: 'intake', status: 'done', out: intakeMode + ' \u00B7 ' + parts.join(' \u00B7 ') });
 
     // 2. Emergency Override Agent
-    if (res.overrideHit) {
+    if (res.ai && res.ai.escalated) {
       steps.push({
         key: 'override', status: 'done', tone: 'red',
-        out: ui('out_override_hit') + ': ' + res.overrideReasons.map(t).join(' ')
+        out: ui('out_override_aiFlag') + ' ("' + (res.ai.evidence || '') + '")'
       });
+    } else if (res.overrideHit) {
+      var overrideOut = ui('out_override_hit') + ': ' + res.overrideReasons.map(t).join(' ');
+      if (res.ai && res.ai.flagged) overrideOut += ' \u00B7 ' + ui('out_override_aiFlag');
+      steps.push({ key: 'override', status: 'done', tone: 'red', out: overrideOut });
     } else {
       steps.push({ key: 'override', status: 'done', out: ui('out_override_none') });
     }
@@ -809,7 +950,7 @@
 
   function refreshFromState(focusSelector) {
     if (!state.input) return;
-    var res = analyze(state.input);
+    var res = analyze(state.input, state.ai);
     state.result = res;
     var steps = buildTrace(res);
     $('traceCard').hidden = false;
@@ -825,26 +966,40 @@
   }
 
   async function runPipeline(animate) {
-    var res = analyze(state.input);
-    state.result = res;
-    var steps = buildTrace(res);
+    var input = state.input;
     var traceCard = $('traceCard');
     var resultSection = $('resultSection');
     traceCard.hidden = false;
 
     if (!animate) {
-      renderTrace(steps, steps.map(function (s) { return s.status; }));
-      renderResult(res);
+      var preRes = analyze(input, state.ai);
+      state.result = preRes;
+      var preSteps = buildTrace(preRes);
+      renderTrace(preSteps, preSteps.map(function (s) { return s.status; }));
+      renderResult(preRes);
       return;
     }
 
     state.running = true;
     $('checkBtn').disabled = true;
     $('checkBtnText').textContent = ui('status_running');
-    var statuses = steps.map(function () { return 'pending'; });
-    renderTrace(steps, statuses);
+
+    /* Phase 1: dictionary intake is already computed; ask the optional AI intake now.
+     * callLlm always resolves within the 6 second cap and never rejects. */
+    var pendingSteps = buildTrace(analyze(input, llmUnavailable()));
+    renderTrace(pendingSteps, pendingSteps.map(function (s, i) { return i === 0 ? 'running' : 'pending'; }));
     resultSection.hidden = true;
     try { traceCard.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+
+    var ai = await callLlm(input.text, state.lang);
+    state.ai = ai;
+
+    /* Phase 2: the existing pipeline, unchanged, on dictionary tags + validated AI tags */
+    var res = analyze(input, state.ai);
+    state.result = res;
+    var steps = buildTrace(res);
+    var statuses = steps.map(function () { return 'pending'; });
+    renderTrace(steps, statuses);
 
     for (var i = 0; i < steps.length; i++) {
       statuses[i] = 'running';
@@ -861,7 +1016,7 @@
 
     if (state.pendingRerender) {
       state.pendingRerender = false;
-      res = analyze(state.input);
+      res = analyze(state.input, state.ai);
       state.result = res;
       steps = buildTrace(res);
       renderTrace(steps, steps.map(function (s) { return s.status; }));
@@ -885,6 +1040,7 @@
     $('symptomText').removeAttribute('aria-invalid');
     setMicStatus('');
     state.input = input;
+    state.ai = null;
     state.followUpAnswer = null;
     state.showFollowQuestion = false;
     runPipeline(true);
@@ -895,6 +1051,7 @@
     $('symptomText').value = '';
     state.answers = { ageGroup: null, duration: null, severity: null, pregnant: null };
     state.input = null;
+    state.ai = null;
     state.result = null;
     state.followUpAnswer = null;
     state.showFollowQuestion = false;
@@ -923,7 +1080,7 @@
       if (state.running) {
         state.pendingRerender = true;
       } else {
-        var res = analyze(state.input);
+        var res = analyze(state.input, state.ai);
         state.result = res;
         var steps = buildTrace(res);
         renderTrace(steps, steps.map(function (s) { return s.status; }));
@@ -1036,6 +1193,9 @@
     buildTrace: buildTrace,
     setLanguage: setLanguage,
     runPipeline: runPipeline,
+    callLlm: callLlm,
+    sanitizeLlmResponse: sanitizeLlmResponse,
+    llmUnavailable: llmUnavailable,
     ui: ui,
     t: t
   };
