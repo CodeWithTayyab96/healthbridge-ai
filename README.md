@@ -2,6 +2,8 @@
 
 A team of 6 AI agents that helps rural patients in Pakistan decide when to stay home, when to visit the BHU, and when to call emergency immediately.
 
+**Live demo:** https://healthbridge-ai-kappa.vercel.app
+
 In rural areas, people often do not know whether symptoms are normal, manageable at home, or a medical emergency. That confusion causes late hospital visits, or unnecessary long-distance travel. HealthBridge AI listens to symptoms in Urdu, Roman Urdu, or English, by text or voice, then triages safely and navigates the patient to the right level of care.
 
 ## The six agents
