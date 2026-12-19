@@ -24,6 +24,7 @@ HealthBridge AI is a hybrid of a local, deterministic triage engine and an optio
 - **Validation before anything is used:** tags must be in the allowed list (at most 8); `evidence` must be a real substring of the input or the emergency flag is dropped; summaries are capped at 200 characters and dropped if they contain a medicine name, a dosage pattern, diagnosis wording, or a claim that nothing is wrong. The endpoint is same-origin only, rejects text over 500 characters, rate limits 20 requests per minute per IP, and never logs symptom text. The browser validates the response again before merging it.
 - **Fallback:** with no key, a timeout (6 second cap), a network error, or any invalid model output, the app runs in **Offline dictionary mode** and the full flow still works. The browser never sees the key, and no external host is called from frontend code.
 - **Switching the AI layer on (owner step):** Vercel dashboard, project `healthbridge-ai`, Settings, Environment Variables, add `GROQ_API_KEY` with your Groq key for Production, save, then redeploy the latest deployment. No key is stored in this repository.
+- **Live status (19 December 2026):** the live deployment at https://healthbridge-ai-kappa.vercel.app has no `GROQ_API_KEY` configured yet (`GET /api/llm` returns `{"configured":false}`), so the live demo currently runs in offline dictionary mode. The AI intake layer is deployed, tested against a mocked model, and switches on as soon as the key is added and the project is redeployed.
 
 ## Safety
 
