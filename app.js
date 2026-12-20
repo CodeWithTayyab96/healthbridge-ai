@@ -977,7 +977,7 @@
     }
     state.facilities = { status: 'loading', key: key, list: [], reason: '' };
     var controller = (typeof AbortController === 'function') ? new AbortController() : null;
-    var timer = setTimeout(function () { if (controller) { try { controller.abort(); } catch (e) {} } }, 8500);
+    var timer = setTimeout(function () { if (controller) { try { controller.abort(); } catch (e) {} } }, 12000);
     var fetchOpts = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

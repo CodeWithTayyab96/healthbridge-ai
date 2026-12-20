@@ -60,8 +60,8 @@ async function callFac(req) {
 const FAC_HOST = 'healthbridge-ai-kappa.vercel.app';
 const FAC_HEADERS = { host: FAC_HOST, origin: 'https://' + FAC_HOST, 'content-type': 'application/json' };
 const FAC_ENDPOINTS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass-api.de/api/interpreter'
 ];
 function overpassReply(elements) {
   return { ok: true, status: 200, json: async () => ({ version: 0.6, elements }) };
@@ -126,11 +126,13 @@ async function apiFacilityTests() {
     assert(!('phone' in r.json.elements[0].tags), 'only display tags kept');
     eq(r.json.elements[1].lat, 27.57);
     eq(calls.length, 1);
-    eq(calls[0].url, FAC_ENDPOINTS[0]);
-    const body = String(calls[0].init.body);
-    const q = decodeURIComponent(body.replace(/^data=/, ''));
+    const u0 = new URL(calls[0].url);
+    eq(u0.origin + u0.pathname, FAC_ENDPOINTS[0]);
+    eq(calls[0].init.method, 'GET');
+    assert(/HealthBridgeAI/.test(calls[0].init.headers['User-Agent']), 'meaningful User-Agent');
+    const q = u0.searchParams.get('data');
     assert(/around:15000,27\.55900,68\.21200/.test(q), '15 km radius and coordinates in query: ' + q);
-    assert(/hospital\|clinic\|doctors\|healthcare/.test(q), 'amenity filter in query');
+    assert(['hospital', 'clinic', 'doctors', 'healthcare'].every(k => q.includes('nwr["amenity"="' + k + '"]')), 'amenity filters in query');
     assert(/out center tags 30/.test(q), 'limited output in query');
     eq(logs.length, 0, 'no server logging');
   });
@@ -138,12 +140,12 @@ async function apiFacilityTests() {
   await test('Facilities API: first Overpass endpoint fails -> second endpoint used once; both failing -> available:false with reason', async () => {
     facInternals.rateBuckets.clear(); calls = [];
     impl = async (url) => {
-      if (url === FAC_ENDPOINTS[0]) return { ok: false, status: 504, json: async () => ({}) };
+      if (url.startsWith(FAC_ENDPOINTS[0])) return { ok: false, status: 504, json: async () => ({}) };
       return overpassReply([{ type: 'node', id: 1, lat: 27.561, lon: 68.213, tags: { name: 'Fallback Clinic', amenity: 'clinic' } }]);
     };
     let r = await callFac({ method: 'POST', headers: FAC_HEADERS, body: { lat: 31.4187, lon: 73.0791 } });
     assert(r.json.available === true && r.json.elements[0].tags.name === 'Fallback Clinic', 'fallback endpoint success');
-    eq(calls.map(c => c.url), FAC_ENDPOINTS, 'first endpoint then backup');
+    eq(calls.map(c => new URL(c.url).origin + new URL(c.url).pathname), FAC_ENDPOINTS, 'first endpoint then backup');
 
     calls = []; impl = async () => { const e = new Error('aborted'); e.name = 'AbortError'; throw e; };
     r = await callFac({ method: 'POST', headers: FAC_HEADERS, body: { lat: 30.1798, lon: 66.975 } });

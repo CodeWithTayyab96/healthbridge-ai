@@ -15,13 +15,13 @@
  */
 
 var OVERPASS_ENDPOINTS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass-api.de/api/interpreter'
 ];
 var RADIUS_M = 15000;
 var MAX_ELEMENTS = 30;
-var TOTAL_BUDGET_MS = 7000;       /* stays under the browser's 8.5 second cap and Vercel's 10 second limit */
-var ATTEMPT_TIMEOUT_MS = 4500;
+var TOTAL_BUDGET_MS = 8500;       /* stays under the browser's 12 second cap and Vercel's function limit */
+var ATTEMPT_TIMEOUT_MS = 8000;
 var MAX_BODY_BYTES = 512;
 var RATE_LIMIT = 30;
 var RATE_WINDOW_MS = 60 * 1000;
@@ -115,8 +115,11 @@ function sendJson(res, status, obj) {
 
 function buildQuery(lat, lon) {
   var la = Number(lat).toFixed(5), lo = Number(lon).toFixed(5);
-  return '[out:json][timeout:8];(nwr["amenity"~"^(hospital|clinic|doctors|healthcare)$"](around:' +
-    RADIUS_M + ',' + la + ',' + lo + '););out center tags ' + MAX_ELEMENTS + ';';
+  var kinds = ['hospital', 'clinic', 'doctors', 'healthcare'];
+  var parts = kinds.map(function (k) {
+    return 'nwr["amenity"="' + k + '"](around:' + RADIUS_M + ',' + la + ',' + lo + ');';
+  }).join('');
+  return '[out:json][timeout:8];(' + parts + ');out center tags ' + MAX_ELEMENTS + ';';
 }
 
 function pickTags(tags) {
@@ -157,14 +160,13 @@ async function queryEndpoint(url, q, timeoutMs) {
   var controller = new AbortController();
   var timer = setTimeout(function () { try { controller.abort(); } catch (e) {} }, timeoutMs);
   try {
-    var resp = await fetch(url, {
-      method: 'POST',
+    /* GET with the query in the URL: the public mirror responds to GET reliably and supports CORS. */
+    var resp = await fetch(url + '?data=' + encodeURIComponent(q), {
+      method: 'GET',
       headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
         'Accept': 'application/json',
-        'User-Agent': 'HealthBridgeAI-demo/1.0 (Overpass nearby facility lookup)'
+        'User-Agent': 'HealthBridgeAI-demo/1.0 (hackathon demo; https://healthbridge-ai-kappa.vercel.app)'
       },
-      body: 'data=' + encodeURIComponent(q),
       signal: controller.signal
     });
     if (!resp) return { ok: false, reason: 'unavailable' };
