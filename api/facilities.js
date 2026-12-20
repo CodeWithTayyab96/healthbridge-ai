@@ -14,13 +14,16 @@
  * "Facility data: OpenStreetMap contributors" and "verify before travelling, data may be incomplete".
  */
 
+/* Public Overpass instances. Main FOSSGIS server first (custom User-Agent + POST body as its usage
+ * policy requires), then the VK Maps mirror over GET if the first fails fast inside the budget. */
 var OVERPASS_ENDPOINTS = [
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
-  'https://overpass-api.de/api/interpreter'
+  { url: 'https://overpass-api.de/api/interpreter', method: 'POST' },
+  { url: 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', method: 'GET' }
 ];
+var OVERPASS_USER_AGENT = 'HealthBridgeAI/1.0 (+https://healthbridge-ai-kappa.vercel.app)';
 var RADIUS_M = 15000;
 var MAX_ELEMENTS = 30;
-var TOTAL_BUDGET_MS = 8500;       /* stays under the browser's 12 second cap and Vercel's function limit */
+var TOTAL_BUDGET_MS = 9000;       /* stays under the browser's 12 second cap and Vercel's function limit */
 var ATTEMPT_TIMEOUT_MS = 8000;
 var MAX_BODY_BYTES = 512;
 var RATE_LIMIT = 30;
@@ -156,19 +159,19 @@ function cleanElements(elements) {
   return out;
 }
 
-async function queryEndpoint(url, q, timeoutMs) {
+async function queryEndpoint(ep, q, timeoutMs) {
   var controller = new AbortController();
   var timer = setTimeout(function () { try { controller.abort(); } catch (e) {} }, timeoutMs);
   try {
-    /* GET with the query in the URL: the public mirror responds to GET reliably and supports CORS. */
-    var resp = await fetch(url + '?data=' + encodeURIComponent(q), {
-      method: 'GET',
-      headers: {
-        'Accept': 'application/json',
-        'User-Agent': 'HealthBridgeAI-demo/1.0 (hackathon demo; https://healthbridge-ai-kappa.vercel.app)'
-      },
-      signal: controller.signal
-    });
+    var isPost = ep.method === 'POST';
+    var headers = { 'Accept': 'application/json', 'User-Agent': OVERPASS_USER_AGENT };
+    var opts = { method: ep.method, headers: headers, signal: controller.signal };
+    if (isPost) {
+      headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      opts.body = 'data=' + encodeURIComponent(q);
+    }
+    var url = isPost ? ep.url : (ep.url + '?data=' + encodeURIComponent(q));
+    var resp = await fetch(url, opts);
     if (!resp) return { ok: false, reason: 'unavailable' };
     if (!resp.ok) return { ok: false, reason: resp.status === 429 ? 'rate_limited' : (resp.status === 408 ? 'timeout' : 'unavailable'), status: resp.status };
     var data = await resp.json();
@@ -259,5 +262,5 @@ module.exports._internals = {
   cleanElements: cleanElements,
   lookupFacilities: lookupFacilities,
   rateBuckets: rateBuckets,
-  DEFAULT_ENDPOINT: OVERPASS_ENDPOINTS[0]
+  DEFAULT_ENDPOINT: OVERPASS_ENDPOINTS[0].url
 };
