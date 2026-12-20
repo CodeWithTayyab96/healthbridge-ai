@@ -286,7 +286,10 @@ async function main() {
       ['گولی کھا لیں', false],
       ['Fever for three days with body ache', true],
       ['Bukhar teen din se hai aur jism mein dard hai', true],
-      ['A 3 day fever with chills', true]
+      ['A 3 day fever with chills', true],
+      ['No clear symptoms were given', false],
+      ['Koi wazeh symptom nahi diya gaya', false],
+      ['کوئی واضح علامات نہیں بتائی گئیں', false]
     ];
     for (const [summary, shouldKeep] of cases) {
       const v = internals.validateModelOutput(JSON.stringify({ tags: [], possibleEmergency: false, evidence: '', summary }), 'test');

@@ -443,27 +443,62 @@
   'use strict';
   var DATA = window.HB_DATA;
 
+  /* lat/lon are approximate demo coordinates used only to show rough straight-line distances beside the map. */
   DATA.FACILITIES = [
     {
-      id: 'bhu', type: 'BHU',
+      id: 'bhu', type: 'BHU', lat: 31.3360, lon: 73.4210,
       name: { en: 'BHU (Basic Health Unit)', rm: 'BHU (Basic Health Unit)', ur: 'BHU (بنیادی مرکز صحت)' },
       area: { en: 'Nearest Basic Health Unit in the Jaranwala area', rm: 'Jaranwala ilaqe ka qareebi Basic Health Unit', ur: 'جرانوالہ علاقے کا قریبی بنیادی مرکز صحت' }
     },
     {
-      id: 'rhc', type: 'RHC',
+      id: 'rhc', type: 'RHC', lat: 31.3420, lon: 73.4260,
       name: { en: 'RHC (Rural Health Centre)', rm: 'RHC (Rural Health Centre)', ur: 'RHC (دیہی مرکز صحت)' },
       area: { en: 'Nearest Rural Health Centre in the Jaranwala area', rm: 'Jaranwala ilaqe ka qareebi Rural Health Centre', ur: 'جرانوالہ علاقے کا قریبی دیہی مرکز صحت' }
     },
     {
-      id: 'thq', type: 'THQ',
+      id: 'thq', type: 'THQ', lat: 31.3349, lon: 73.4194,
       name: { en: 'THQ Hospital Jaranwala', rm: 'THQ Hospital Jaranwala', ur: 'THQ ہسپتال جرانوالہ' },
       area: { en: 'Tehsil Headquarters Hospital, Jaranwala', rm: 'Tehsil Headquarters Hospital, Jaranwala', ur: 'تحصیل ہیڈ کوارٹر ہسپتال، جرانوالہ' }
     },
     {
-      id: 'dhq', type: 'DHQ',
+      id: 'dhq', type: 'DHQ', lat: 31.4180, lon: 73.0790,
       name: { en: 'DHQ Hospital Faisalabad', rm: 'DHQ Hospital Faisalabad', ur: 'DHQ ہسپتال فیصل آباد' },
       area: { en: 'District Headquarters Hospital, Faisalabad', rm: 'District Headquarters Hospital, Faisalabad', ur: 'ضلعی ہیڈ کوارٹر ہسپتال، فیصل آباد' }
     }
+  ];
+
+  /* Demo city coordinates (approximate city centres, for centring the map only). */
+  DATA.CITIES = [
+    { id: 'faisalabad', name: { en: 'Faisalabad', rm: 'Faisalabad', ur: 'فیصل آباد' }, lat: 31.4187, lon: 73.0791, aliases: ['faisalabad', 'fsd'] },
+    { id: 'jaranwala', name: { en: 'Jaranwala', rm: 'Jaranwala', ur: 'جرانوالہ' }, lat: 31.3349, lon: 73.4194, aliases: ['jaranwala', 'jaranwala city'] },
+    { id: 'lahore', name: { en: 'Lahore', rm: 'Lahore', ur: 'لاہور' }, lat: 31.5204, lon: 74.3587, aliases: ['lahore'] },
+    { id: 'karachi', name: { en: 'Karachi', rm: 'Karachi', ur: 'کراچی' }, lat: 24.8607, lon: 67.0011, aliases: ['karachi'] },
+    { id: 'islamabad', name: { en: 'Islamabad', rm: 'Islamabad', ur: 'اسلام آباد' }, lat: 33.6844, lon: 73.0479, aliases: ['islamabad'] },
+    { id: 'rawalpindi', name: { en: 'Rawalpindi', rm: 'Rawalpindi', ur: 'راولپنڈی' }, lat: 33.5651, lon: 73.0169, aliases: ['rawalpindi', 'pindi'] },
+    { id: 'multan', name: { en: 'Multan', rm: 'Multan', ur: 'ملتان' }, lat: 30.1575, lon: 71.5249, aliases: ['multan'] },
+    { id: 'larkana', name: { en: 'Larkana', rm: 'Larkana', ur: 'لاڑکانہ' }, lat: 27.5590, lon: 68.2120, aliases: ['larkana'] },
+    { id: 'sukkur', name: { en: 'Sukkur', rm: 'Sukkur', ur: 'سکھر' }, lat: 27.7052, lon: 68.8574, aliases: ['sukkur'] },
+    { id: 'hyderabad', name: { en: 'Hyderabad', rm: 'Hyderabad', ur: 'حیدرآباد' }, lat: 25.3960, lon: 68.3578, aliases: ['hyderabad'] },
+    { id: 'peshawar', name: { en: 'Peshawar', rm: 'Peshawar', ur: 'پشاور' }, lat: 34.0151, lon: 71.5249, aliases: ['peshawar'] },
+    { id: 'quetta', name: { en: 'Quetta', rm: 'Quetta', ur: 'کوئٹہ' }, lat: 30.1798, lon: 66.9750, aliases: ['quetta'] },
+    { id: 'gujranwala', name: { en: 'Gujranwala', rm: 'Gujranwala', ur: 'گوجرانوالہ' }, lat: 32.1877, lon: 74.1945, aliases: ['gujranwala'] },
+    { id: 'sialkot', name: { en: 'Sialkot', rm: 'Sialkot', ur: 'سیالکوٹ' }, lat: 32.4945, lon: 74.5229, aliases: ['sialkot'] },
+    { id: 'bahawalpur', name: { en: 'Bahawalpur', rm: 'Bahawalpur', ur: 'بہاولپور' }, lat: 29.3956, lon: 71.6836, aliases: ['bahawalpur'] },
+    { id: 'sargodha', name: { en: 'Sargodha', rm: 'Sargodha', ur: 'سرگودھا' }, lat: 32.0836, lon: 72.6711, aliases: ['sargodha'] },
+    { id: 'sahiwal', name: { en: 'Sahiwal', rm: 'Sahiwal', ur: 'ساہیوال' }, lat: 30.6682, lon: 73.1114, aliases: ['sahiwal'] },
+    { id: 'okara', name: { en: 'Okara', rm: 'Okara', ur: 'اوکاڑہ' }, lat: 30.8138, lon: 73.4534, aliases: ['okara'] },
+    { id: 'sheikhupura', name: { en: 'Sheikhupura', rm: 'Sheikhupura', ur: 'شیخوپورہ' }, lat: 31.7131, lon: 73.9783, aliases: ['sheikhupura'] },
+    { id: 'tobateksingh', name: { en: 'Toba Tek Singh', rm: 'Toba Tek Singh', ur: 'ٹوبہ ٹیک سنگھ' }, lat: 30.9713, lon: 72.4826, aliases: ['toba tek singh', 'tobateksingh', 'toba'] }
+  ];
+
+  /* Six symptom preset chips. Each inserts a short sentence the tag system understands in all three languages. */
+  DATA.SYMPTOM_PRESETS = [
+    { id: 'fever', icon: 'fever', label: { en: 'Fever', rm: 'Bukhar', ur: 'بخار' }, text: { en: 'I have fever', rm: 'Mujhe bukhar hai', ur: 'مجھے بخار ہے' } },
+    { id: 'cough', icon: 'cough', label: { en: 'Cough', rm: 'Khansi', ur: 'کھانسی' }, text: { en: 'I have a cough', rm: 'Mujhe khansi hai', ur: 'مجھے کھانسی ہے' } },
+    { id: 'chest', icon: 'chest', label: { en: 'Chest pain', rm: 'Seene mein dard', ur: 'سینے میں درد' }, text: { en: 'I have chest pain', rm: 'Mujhe seene mein dard hai', ur: 'میرے سینے میں درد ہے' } },
+    { id: 'breath', icon: 'breath', label: { en: 'Difficulty breathing', rm: 'Saans ki takleef', ur: 'سانس کی تکلیف' }, text: { en: 'I have difficulty breathing', rm: 'Mujhe saans lene mein mushkil hai', ur: 'مجھے سانس لینے میں مشکل ہے' } },
+    { id: 'stomach', icon: 'stomach', label: { en: 'Stomach pain', rm: 'Pait dard', ur: 'پیٹ درد' }, text: { en: 'I have stomach pain', rm: 'Mujhe pait dard hai', ur: 'میرے پیٹ میں درد ہے' } },
+    { id: 'weak', icon: 'weak', label: { en: 'Weakness', rm: 'Kamzori', ur: 'کمزوری' }, text: { en: 'I have weakness', rm: 'Mujhe kamzori hai', ur: 'مجھے کمزوری ہے' } }
   ];
 
   /* Example chips: fill the text and sensible answers for a quick demo */
@@ -836,4 +871,185 @@
       ur: 'یہ صرف رہنمائی ہے، طبی مشورہ نہیں۔ ایمرجنسی میں 1122 پر کال کریں یا فوراً ہسپتال جائیں۔'
     }
   };
+})();
+
+/* ------------------------------------------------------------------
+ * 7. Stitch-UI + PWA strings (English, Roman Urdu, Urdu)
+ * ------------------------------------------------------------------ */
+(function () {
+  'use strict';
+  var DATA = window.HB_DATA;
+  var U = DATA.UI;
+
+  /* overrides / refinements of earlier labels */
+  U.pitch = {
+    en: 'HealthBridge AI is not just a chatbot. It is a team of 6 AI agents that helps rural patients make the right decision at the right time: when to stay home, when to visit the BHU, and when to call emergency immediately.',
+    rm: 'HealthBridge AI sirf ek chatbot nahi hai. Ye 6 AI agents ki team hai jo gaon ke mareez ko sahi waqt par sahi faisla lene mein madad deti hai: kab ghar par rehna hai, kab BHU jana hai, aur kab foran emergency ko call karna hai.',
+    ur: 'HealthBridge AI صرف ایک چیٹ بوٹ نہیں ہے۔ یہ 6 AI ایجنٹس کی ٹیم ہے جو دیہی مریضوں کو صحیح وقت پر صحیح فیصلہ لینے میں مدد دیتی ہے: کب گھر پر رہنا ہے، کب BHU جانا ہے، اور کب فوراً ایمرجنسی کو کال کرنا ہے۔'
+  };
+  U.examplesLabel = { en: 'Or tap a full example:', rm: 'Ya poori misaal tap karein:', ur: 'یا مکمل مثال ٹیپ کریں:' };
+  U.qAge = { en: 'Age group', rm: 'Umar', ur: 'عمر' };
+  U.qDuration = { en: 'How many days?', rm: 'Kitne din se?', ur: 'کتنے دن سے؟' };
+  U.qSeverity = { en: 'How severe is it?', rm: 'Takleef kitni hai?', ur: 'تکلیف کتنی ہے؟' };
+  U.qPregnant = { en: 'Pregnant?', rm: 'Hamal?', ur: 'حاملہ؟' };
+  U.checkNow = { en: 'Check now', rm: 'Check karein', ur: 'چیک کریں' };
+  U.printBtn = { en: 'Save / Print Formal Report', rm: 'Formal report save / print karein', ur: 'رسمی رپورٹ محفوظ / پرنٹ کریں' };
+  U.inputTitle = { en: 'Tell us how you feel', rm: 'Apni alamaat batayein', ur: 'اپنی علامات بتائیں' };
+
+  var add = {
+    /* header, hero, tiles */
+    installPill: { en: 'Install', rm: 'Install', ur: 'انسٹال' },
+    heroTitle: { en: 'What is bothering you?', rm: 'Aap ko kya takleef hai?', ur: 'آپ کو کیا تکلیف ہے؟' },
+    heroSub: {
+      en: 'Answer a few questions and 6 agents tell you whether to stay home, visit a BHU or RHC, or call 1122.',
+      rm: 'Chand sawalon ke jawab dein; 6 agents batayenge: ghar par rahein, BHU ya RHC jayein, ya 1122 par call karein.',
+      ur: 'چند سوالات کے جواب دیں؛ 6 ایجنٹس بتائیں گے: گھر پر رہیں، BHU یا RHC جائیں، یا 1122 پر کال کریں۔'
+    },
+    heroBadge: { en: 'Safe triage · guidance, not medical advice', rm: 'Mehfooz triage · rehnumai, medical mashwara nahi', ur: 'محفوظ ٹرائیج · رہنمائی، طبی مشورہ نہیں' },
+    tileAgentsT: { en: '6 Agents', rm: '6 Agents', ur: '6 ایجنٹس' },
+    tileAgentsS: { en: 'Check in order', rm: 'Tarteeb se', ur: 'ترتیب سے جانچ' },
+    tileGpsT: { en: 'GPS + Map', rm: 'GPS, Map', ur: 'GPS + نقشہ' },
+    tileGpsS: { en: 'BHU / RHC nearby', rm: 'Qareebi BHU/RHC', ur: 'قریبی BHU / RHC' },
+    tileDeviceT: { en: 'On-Device', rm: 'Device par', ur: 'آپ کے ڈیوائس پر' },
+    tileDeviceS: { en: 'Nothing stored', rm: 'Kuch save nahi', ur: 'کچھ محفوظ نہیں ہوتا' },
+    /* install */
+    installCardTitle: { en: 'Install HealthBridge AI', rm: 'HealthBridge AI install karein', ur: 'HealthBridge AI انسٹال کریں' },
+    installCardText: {
+      en: 'Add the app to your home screen. It opens offline after the first load.',
+      rm: 'App ko home screen par add karein. Pehli load ke baad offline bhi khulti hai.',
+      ur: 'ایپ کو ہوم اسکرین پر شامل کریں۔ پہلی بار کھلنے کے بعد آف لائن بھی کھلتی ہے۔'
+    },
+    installGetBtn: { en: 'Get App', rm: 'App lein', ur: 'ایپ حاصل کریں' },
+    installHelpTitle: { en: 'Add HealthBridge AI to your home screen', rm: 'HealthBridge AI ko home screen par add karein', ur: 'HealthBridge AI کو ہوم اسکرین پر شامل کریں' },
+    installHelpChrome: { en: 'On Chrome (Android)', rm: 'Chrome par (Android)', ur: 'Chrome پر (Android)' },
+    installCh1: { en: 'Tap the three-dot menu in the browser.', rm: 'Browser mein teen nuqton wala menu tap karein.', ur: 'براؤزر میں تین نقطوں والا مینو ٹیپ کریں۔' },
+    installCh2: { en: 'Tap "Install app" or "Add to Home screen".', rm: '"Install app" ya "Add to Home screen" par tap karein.', ur: '"Install app" یا "Add to Home screen" پر ٹیپ کریں۔' },
+    installCh3: { en: 'Tap "Install" / "Add" to confirm. The app appears on your home screen.', rm: '"Install" / "Add" tap karke confirm karein. App home screen par aa jayegi.', ur: '"Install" / "Add" ٹیپ کر کے تصدیق کریں۔ ایپ ہوم اسکرین پر آ جائے گی۔' },
+    installHelpIos: { en: 'On iPhone / iPad (Safari)', rm: 'iPhone / iPad par (Safari)', ur: 'iPhone / iPad پر (Safari)' },
+    installIos1: { en: 'Tap the Share button (square with an arrow).', rm: 'Share button (teer wala dabba) tap karein.', ur: 'شیئر بٹن (تیر والا ڈبہ) ٹیپ کریں۔' },
+    installIos2: { en: 'Scroll down and tap "Add to Home Screen".', rm: 'Neeche scroll karein aur "Add to Home Screen" tap karein.', ur: 'نیچے اسکرول کریں اور "Add to Home Screen" ٹیپ کریں۔' },
+    installIos3: { en: 'Tap "Add". The app appears on your home screen.', rm: '"Add" tap karein. App home screen par aa jayegi.', ur: '"Add" ٹیپ کریں۔ ایپ ہوم اسکرین پر آ جائے گی۔' },
+    installHelpNote: {
+      en: 'On other browsers, open the browser menu and look for "Install app" or "Add to Home screen". If the app is already installed, open it from your home screen.',
+      rm: 'Doosre browsers mein menu kholein aur "Install app" ya "Add to Home screen" dhoondein. Agar app install ho chuki hai to home screen se kholein.',
+      ur: 'دوسرے براؤزرز میں مینو کھولیں اور "Install app" یا "Add to Home screen" تلاش کریں۔ اگر ایپ انسٹال ہو چکی ہے تو ہوم اسکرین سے کھولیں۔'
+    },
+    installHelpClose: { en: 'Close', rm: 'Band karein', ur: 'بند کریں' },
+    /* location step */
+    step1Tag: { en: 'Step 1', rm: 'Step 1', ur: 'مرحلہ 1' },
+    step2Tag: { en: 'Step 2', rm: 'Step 2', ur: 'مرحلہ 2' },
+    locTitle: { en: 'Your area (optional)', rm: 'Aap ka ilaqa (lazmi nahi)', ur: 'آپ کا علاقہ (اختیاری)' },
+    locDesc: {
+      en: 'Detect GPS or type a city to centre the map and see nearby BHU, RHC and hospital links. Your location stays on this device and is used only for this session.',
+      rm: 'GPS detect karein ya shehar likhein taake naqsha aap ke ilaqe par ho aur qareebi BHU, RHC aur hospital ke link milein. Aap ki location isi device par rehti hai aur sirf isi session ke liye hai.',
+      ur: 'GPS تلاش کریں یا شہر لکھیں تاکہ نقشہ آپ کے علاقے پر ہو اور قریبی BHU، RHC اور ہسپتال کے لنک ملیں۔ آپ کی لوکیشن اسی ڈیوائس پر رہتی ہے اور صرف اسی سیشن کے لیے ہے۔'
+    },
+    gpsBtn: { en: 'Detect GPS', rm: 'GPS detect karein', ur: 'GPS تلاش کریں' },
+    cityPlaceholder: { en: 'Enter city (e.g. Larkana)', rm: 'Shehar likhein (maslan Larkana)', ur: 'شہر لکھیں (مثلاً لاڑکانہ)' },
+    cityLabel: { en: 'City or town', rm: 'Shehar ya qasba', ur: 'شہر یا قصبہ' },
+    cityUpdate: { en: 'Update', rm: 'Update', ur: 'اپ ڈیٹ' },
+    locEmpty: {
+      en: 'No area selected yet. Tap Detect GPS or type a city and tap Update to see the map and nearby facility links.',
+      rm: 'Abhi koi ilaqa select nahi hua. GPS detect karein ya shehar likh kar Update dabayein taake naqsha aur qareebi facility links nazar aayein.',
+      ur: 'ابھی کوئی علاقہ منتخب نہیں۔ GPS تلاش کریں یا شہر لکھ کر اپ ڈیٹ دبائیں تاکہ نقشہ اور قریبی سہولت کے لنک نظر آئیں۔'
+    },
+    locDetecting: { en: 'Detecting your location…', rm: 'Aap ki location detect ho rahi hai…', ur: 'آپ کی لوکیشن تلاش کی جا رہی ہے…' },
+    locGpsOk: {
+      en: 'Location detected: near {city}. The map is centred on your position for this session only; nothing is stored.',
+      rm: 'Location mil gayi: {city} ke qareeb. Naqsha sirf isi session ke liye aap ki jagah par markaz hai; kuch save nahi hota.',
+      ur: 'لوکیشن مل گئی: {city} کے قریب۔ نقشہ صرف اسی سیشن کے لیے آپ کی جگہ پر مرکوز ہے؛ کچھ محفوظ نہیں ہوتا۔'
+    },
+    locGpsDenied: {
+      en: 'Location permission was blocked. Allow location from the browser site settings, or type a city and tap Update.',
+      rm: 'Location ki ijazat band hai. Browser ki site settings se Allow karein, ya shehar likh kar Update dabayein.',
+      ur: 'لوکیشن کی اجازت بند ہے۔ براؤزر کی سائٹ سیٹنگز سے Allow کریں، یا شہر لکھ کر اپ ڈیٹ دبائیں۔'
+    },
+    locGpsTimeout: {
+      en: 'GPS took too long. Try again, or type a city and tap Update.',
+      rm: 'GPS mein waqt zyada lag gaya. Dobara koshish karein, ya shehar likh kar Update dabayein.',
+      ur: 'GPS میں وقت زیادہ لگ گیا۔ دوبارہ کوشش کریں، یا شہر لکھ کر اپ ڈیٹ دبائیں۔'
+    },
+    locGpsUnsupported: {
+      en: 'GPS is not available on this browser. Type a city and tap Update.',
+      rm: 'Is browser mein GPS nahi hai. Shehar likh kar Update dabayein.',
+      ur: 'اس براؤزر میں GPS دستیاب نہیں۔ شہر لکھ کر اپ ڈیٹ دبائیں۔'
+    },
+    locUnknownCity: {
+      en: 'Demo coordinates are available for these cities only: {list}. Type one of them and tap Update.',
+      rm: 'Demo coordinates sirf in shehron ke liye hain: {list}. In mein se koi likh kar Update dabayein.',
+      ur: 'ڈیمو کوآرڈینیٹس صرف ان شہروں کے لیے ہیں: {list}۔ ان میں سے کوئی لکھ کر اپ ڈیٹ دبائیں۔'
+    },
+    locEmptyCity: { en: 'Type a city name first, then tap Update.', rm: 'Pehle shehar ka naam likhein, phir Update dabayein.', ur: 'پہلے شہر کا نام لکھیں، پھر اپ ڈیٹ دبائیں۔' },
+    locCityOk: {
+      en: 'Map centred on {city}. The facility notes below use this area (demo data).',
+      rm: 'Naqsha {city} par markaz hai. Neeche facility notes isi ilaqe ke hain (demo data).',
+      ur: 'نقشہ {city} پر مرکوز ہے۔ نیچے سہولت نوٹس اسی علاقے کے ہیں (ڈیمو ڈیٹا)۔'
+    },
+    mapOffline: {
+      en: 'You are offline, so the map is hidden. The facility details and search links below still work.',
+      rm: 'Aap offline hain, is liye naqsha chhupa hai. Neeche facility tafseel aur search links phir bhi kaam karte hain.',
+      ur: 'آپ آف لائن ہیں، اس لیے نقشہ چھپا ہے۔ نیچے سہولت تفصیل اور تلاش کے لنک پھر بھی کام کرتے ہیں۔'
+    },
+    mapTitle: { en: 'Map of {place}', rm: '{place} ka naqsha', ur: '{place} کا نقشہ' },
+    nearBhu: { en: 'Nearest {type} (demo): {name} — approx. {km} km away', rm: 'Qareebi {type} (demo): {name} — taqreeban {km} km', ur: 'قریبی {type} (ڈیمو): {name} — تقریباً {km} کلومیٹر' },
+    nearFarNote: {
+      en: 'The demo facility list only covers the Jaranwala / Faisalabad area, so these distances are far. Ask locally for the nearest BHU, RHC or hospital.',
+      rm: 'Demo facility list sirf Jaranwala / Faisalabad ilaqe ke liye hai, is liye ye distances zyada hain. Qareebi BHU, RHC ya hospital ka pata mahalay se poochein.',
+      ur: 'ڈیمو سہولت فہرست صرف جرانوالہ / فیصل آباد علاقے کے لیے ہے، اس لیے یہ فاصلے زیادہ ہیں۔ قریبی BHU، RHC یا ہسپتال کا پتہ محلے سے پوچھیں۔'
+    },
+    nearHosp: { en: 'Nearest emergency hospital (demo): {name} — approx. {km} km away', rm: 'Qareebi emergency hospital (demo): {name} — taqreeban {km} km', ur: 'قریبی ایمرجنسی ہسپتال (ڈیمو): {name} — تقریباً {km} کلومیٹر' },
+    nearFor: { en: 'Area shown: {place}', rm: 'Ilaqa: {place}', ur: 'علاقہ: {place}' },
+    mapSearchBhu: { en: 'Search BHU / RHC near {place}', rm: '{place} ke qareeb BHU / RHC dhoondein', ur: '{place} کے قریب BHU / RHC تلاش کریں' },
+    mapSearchHosp: { en: 'Search emergency hospitals near {place}', rm: '{place} ke qareeb emergency hospital dhoondein', ur: '{place} کے قریب ایمرجنسی ہسپتال تلاش کریں' },
+    gpsNear: { en: 'Near {city}', rm: '{city} ke qareeb', ur: '{city} کے قریب' },
+    gpsLabel: { en: 'Your location', rm: 'Aap ki location', ur: 'آپ کی لوکیشن' }
+  };
+  Object.keys(add).forEach(function (k) { U[k] = add[k]; });
+})();
+
+/* Stitch-UI + PWA strings, part 2: step 2, stale guard, result and report additions */
+(function () {
+  'use strict';
+  var DATA = window.HB_DATA;
+  var U = DATA.UI;
+  var add = {
+    symLabel: { en: 'Tap a symptom to add it:', rm: 'Alamaat par tap karein:', ur: 'علامات پر ٹیپ کریں:' },
+    staleNotice: {
+      en: 'Symptoms, answers or area changed. Tap Check now for a fresh result.',
+      rm: 'Alamaat, jawab ya ilaqa badal gaya hai. Naya result ke liye Check karein dabayein.',
+      ur: 'علامات، جواب یا علاقہ بدل گیا ہے۔ نئے نتیجے کے لیے چیک کریں دبائیں۔'
+    },
+    aiCardTitle: { en: 'AI intake', rm: 'AI intake', ur: 'AI انٹیک' },
+    aiCardOffline: {
+      en: 'The AI layer is not reachable, so the dictionary intake was used. Every flow still works.',
+      rm: 'AI layer tak nahi pohancha, is liye dictionary intake use hui. Har flow phir bhi kaam karta hai.',
+      ur: 'آئی لیئر تک رسائی نہیں ہوئی، اس لیے ڈکشنری انٹیک استعمال ہوا۔ ہر فلو پھر بھی کام کرتا ہے۔'
+    },
+    aiBadgeOn: { en: 'AI layer on', rm: 'AI layer on', ur: 'AI لیئر آن' },
+    aiBadgeOff: { en: 'Dictionary mode', rm: 'Dictionary mode', ur: 'ڈکشنری موڈ' },
+    aiCardNote: {
+      en: 'The AI only helps understand the words. Risk level, guidance and referral come from fixed rules.',
+      rm: 'AI sirf alfaaz samajhne mein madad karta hai. Risk level, rehnumai aur referral fixed rules se aate hain.',
+      ur: 'AI صرف الفاظ سمجھنے میں مدد کرتا ہے۔ خطرے کا درجہ، رہنمائی اور ریفرل مقررہ اصولوں سے آتے ہیں۔'
+    },
+    aiCardTags: { en: 'Tags', rm: 'Tags', ur: 'ٹیگز' },
+    bigCallText: { en: 'Call 1122 now', rm: 'Abhi 1122 par call karein', ur: 'ابھی 1122 پر کال کریں' },
+    bigCallSub: {
+      en: 'Emergency — tap to call. Then go to the nearest THQ or DHQ hospital.',
+      rm: 'Emergency — tap karke call karein. Phir qareebi THQ ya DHQ hospital jayein.',
+      ur: 'ایمرجنسی — ٹیپ کر کے کال کریں۔ پھر قریبی THQ یا DHQ ہسپتال جائیں۔'
+    },
+    shareBtn: { en: 'Share', rm: 'Share', ur: 'شیئر' },
+    shareCopied: { en: 'Summary copied to clipboard.', rm: 'Summary clipboard par copy ho gayi.', ur: 'خلاصہ کلپ بورڈ پر کاپی ہو گیا۔' },
+    shareFailed: { en: 'Sharing is not available here. Use Save / Print Formal Report.', rm: 'Yahan share available nahi. Save / Print Formal Report istemal karein.', ur: 'یہاں شیئر دستیاب نہیں۔ Save / Print Formal Report استعمال کریں۔' },
+    facilityForCity: { en: 'Demo facility data for {place}', rm: 'Demo facility data: {place}', ur: 'ڈیمو سہولت ڈیٹا: {place}' },
+    reportNameLabel: { en: 'Patient name (optional, stays on this device)', rm: 'Mareez ka naam (lazmi nahi, isi device par rehta hai)', ur: 'مریض کا نام (اختیاری، اسی ڈیوائس پر رہتا ہے)' },
+    reportNamePlaceholder: { en: 'Type a name to print', rm: 'Print ke liye naam likhein', ur: 'پرنٹ کے لیے نام لکھیں' },
+    printName: { en: 'Patient', rm: 'Mareez', ur: 'مریض' },
+    printPlace: { en: 'City / area', rm: 'Shehar / ilaqa', ur: 'شہر / علاقہ' },
+    printPlaceNone: { en: 'Not entered', rm: 'Nahi likha', ur: 'درج نہیں' },
+    printAI: { en: 'AI summary', rm: 'AI ka khulasa', ur: 'AI کا خلاصہ' },
+    printAINone: { en: 'Offline dictionary mode (no AI summary)', rm: 'Offline dictionary mode (AI khulasa nahi)', ur: 'آف لائن ڈکشنری موڈ (AI خلاصہ نہیں)' }
+  };
+  Object.keys(add).forEach(function (k) { U[k] = add[k]; });
 })();

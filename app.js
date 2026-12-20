@@ -31,8 +31,15 @@
     pendingRerender: false,
     listening: false,
     recognition: null,
-    lastFocus: null
+    lastFocus: null,
+    location: null,        /* { kind:'city'|'gps', lat, lon, cityId } - in memory only, never stored or sent anywhere except the map embed the user sees */
+    locStatus: { key: 'locEmpty' },
+    installPrompt: null,   /* deferred beforeinstallprompt event, if the browser offers one */
+    reportName: '',        /* optional name for the formal report, memory only */
+    stale: false
   };
+  var LOC_TIMEOUT_MS = 9000;
+  var LOC_GEO_OPTS = { enableHighAccuracy: false, timeout: 8000, maximumAge: 0 };
 
   /* ---------- tiny helpers ---------- */
   function $(id) { return document.getElementById(id); }
@@ -178,7 +185,7 @@
     return trimmed.length >= 2 && hay.indexOf(trimmed) !== -1;
   }
 
-  var LLM_BAD_SUMMARY = /(paracetamol|panadol|calpol|acetaminophen|ibuprofen|brufen|aspirin|disprin|antibiotic|amoxicillin|azithromycin|augmentin|metronidazole|flagyl|oral rehydration|\bors\b|tablet|capsule|syrup|injection|\bdose\b|dosage|\bmg\b|\bml\b|\bmcg\b|milligram|millilitre|milliliter|\bdawai\b|\bdawa\b|\bgoli\b|گولی|دوائی|دوا|تشخیص|diagnos|tashkhees|you have|you've got|suffering from|prescrib|prescription|typhoid|pneumonia|malaria|dengue|gastroenteritis|influenza|stroke|heart attack|diabetes|hypertension|migraine|anemia|anaemia|epilepsy|sepsis|appendicitis|covid|hepatitis|tuberculosis|no emergency|not an emergency|not emergency|nothing serious|not serious|you are fine|you're fine|all fine|harmless|do not worry|don't worry|\b\d+\s*(mg|ml|mcg|g|tablets?|capsules?|drops?)\b)/i;
+  var LLM_BAD_SUMMARY = /(paracetamol|panadol|calpol|acetaminophen|ibuprofen|brufen|aspirin|disprin|antibiotic|amoxicillin|azithromycin|augmentin|metronidazole|flagyl|oral rehydration|\bors\b|tablet|capsule|syrup|injection|\bdose\b|dosage|\bmg\b|\bml\b|\bmcg\b|milligram|millilitre|milliliter|\bdawai\b|\bdawa\b|\bgoli\b|گولی|دوائی|دوا|تشخیص|diagnos|tashkhees|you have|you've got|suffering from|prescrib|prescription|typhoid|pneumonia|malaria|dengue|gastroenteritis|influenza|stroke|heart attack|diabetes|hypertension|migraine|anemia|anaemia|epilepsy|sepsis|appendicitis|covid|hepatitis|tuberculosis|no emergency|not an emergency|not emergency|nothing serious|not serious|you are fine|you're fine|all fine|harmless|do not worry|don't worry|no clear symptoms|no symptoms|symptoms were not (given|provided|mentioned)|not specified|none reported|koi wazeh symptom nahi|koi symptom nahi|koi alamaat nahi|کوئی واضح علامات نہیں|کوئی علامات نہیں|کوئی واضح علامت نہیں|\b\d+\s*(mg|ml|mcg|g|tablets?|capsules?|drops?)\b)/i;
 
   function sanitizeLlmResponse(data, rawText) {
     var fallback = llmUnavailable();
@@ -502,7 +509,67 @@
     if (isError) el.classList.add('is-error'); else el.classList.remove('is-error');
   }
 
-  /* ---------- static labels, pills, chips, roadmap ---------- */
+  /* ---------- inline SVG icons ---------- */
+  var ICONS = {
+    now: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12l4 4L19 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    avoid: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6 6l12 12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+    go: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11z" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="10" r="2.6" fill="currentColor"/></svg>',
+    carry: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="4" y="7" width="16" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>',
+    book: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5z" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7v5l3.5 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    warn: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3l10 18H2z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 10v4.5M12 17.6v.4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+    phone: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 3h4l2 5-2.5 1.5a12 12 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z" fill="currentColor"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M8.5 12l2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    print: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 8V3h10v5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><rect x="3" y="8" width="18" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M7 14h10v7H7z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>',
+    share: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="6" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="17" cy="6" r="2.6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="17" cy="18" r="2.6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M8.4 10.7l6.2-3.4M8.4 13.3l6.2 3.4" stroke="currentColor" stroke-width="2.2" fill="none"/></svg>',
+    install: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7v7m0 0l-3-3m3 3l3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  };
+
+  /* simple icons for the six symptom preset chips */
+  var SYM_ICONS = {
+    fever: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M10 13.6V5a2 2 0 1 1 4 0v8.6a4.2 4.2 0 1 1-4 0z" fill="none" stroke="currentColor" stroke-width="2.1"/><circle cx="12" cy="17.2" r="2.1" fill="currentColor"/></svg>',
+    cough: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="8" cy="7" r="2.6" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="M3.5 20.5c0-4.2 2-6.4 4.5-6.4s4.5 2.2 4.5 6.4" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><path d="M15 9.5c1.4 1.2 1.4 3.4 0 4.6M18.2 7.2c2.6 2.4 2.6 7.2 0 9.6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg>',
+    chest: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 20.5S4.5 16 4.5 10.4A4 4 0 0 1 12 8a4 4 0 0 1 7.5 2.4C19.5 16 12 20.5 12 20.5z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/><path d="M7.5 12h2.2l1.3-2 1.6 3.4 1.2-1.4h2.7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    breath: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 8.5h10.5a2.7 2.7 0 1 0-2.6-3.4M3 12.5h15a2.7 2.7 0 1 1-2.6 3.4M3 16.5h7.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg>',
+    stomach: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12.5" r="8" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="M7.6 11.4c2.2-1.8 6.6-1.8 8.8 0M7.6 14.6c2.2 1.8 6.6 1.8 8.8 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
+    weak: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="2.5" y="8" width="17" height="8.5" rx="2.2" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="M21.5 11v2.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><rect x="5" y="10.5" width="3" height="3.5" rx="0.6" fill="currentColor"/></svg>'
+  };
+
+  function closestEl(el, sel) {
+    while (el && el !== document) {
+      if (el.nodeType === 1 && el.matches && el.matches(sel)) return el;
+      el = el.parentNode;
+    }
+    return null;
+  }
+
+  function formatNow() {
+    var d = new Date();
+    try {
+      var loc = state.lang === 'ur' ? 'ur-PK' : 'en-PK';
+      return d.toLocaleString(loc, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    } catch (e) {
+      return d.toLocaleString();
+    }
+  }
+
+  function setMicStatus(msg, isError) {
+    var el = $('micStatus');
+    el.textContent = msg || '';
+    if (isError) el.classList.add('is-error'); else el.classList.remove('is-error');
+  }
+
+  function fillTemplate(template, map) {
+    return String(template == null ? '' : template).replace(/\{(\w+)\}/g, function (m, k) {
+      return (map && map[k] != null) ? String(map[k]) : '';
+    });
+  }
+
+  function isOnline() {
+    try { return !(typeof navigator !== 'undefined' && navigator.onLine === false); } catch (e) { return true; }
+  }
+
+  /* ---------- pills, example chips, symptom presets, roadmap ---------- */
   function renderPills() {
     PILL_GROUPS.forEach(function (group) {
       var host = $('pills-' + group.key);
@@ -520,6 +587,14 @@
     }).join('');
   }
 
+  function renderSymptomChips() {
+    $('symGrid').innerHTML = D.SYMPTOM_PRESETS.map(function (p) {
+      return '<button type="button" class="sym-chip" data-sym="' + esc(p.id) + '">' +
+        '<span class="sym-ico" aria-hidden="true">' + (SYM_ICONS[p.icon] || '') + '</span>' +
+        '<span>' + esc(t(p.label)) + '</span></button>';
+    }).join('');
+  }
+
   function renderRoadmap() {
     $('roadmapTag').textContent = ui('roadmapTag');
     $('roadmapTitle').textContent = ui('roadmapTitle');
@@ -528,15 +603,275 @@
     }).join('');
   }
 
+  /* ---------- location: cities, GPS, map, nearest demo facilities ---------- */
+  function cityById(id) {
+    for (var i = 0; i < D.CITIES.length; i++) { if (D.CITIES[i].id === id) return D.CITIES[i]; }
+    return null;
+  }
+
+  function cityNorm(s) {
+    return String(s == null ? '' : s).toLowerCase()
+      .replace(/[\u064B-\u0652\u0670]/g, '')
+      .replace(/[\u064A\u0649]/g, '\u06CC').replace(/\u0643/g, '\u06A9')
+      .replace(/[\u0622\u0623\u0625]/g, '\u0627').replace(/[\u06C2\u06C3]/g, '\u06C1')
+      .replace(/[.,;:!?()'"\/\\-]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function findCity(raw) {
+    var q = cityNorm(raw);
+    if (!q) return null;
+    for (var i = 0; i < D.CITIES.length; i++) {
+      var c = D.CITIES[i];
+      var names = [c.name.en, c.name.rm, c.name.ur, c.id].concat(c.aliases || []);
+      for (var j = 0; j < names.length; j++) {
+        if (cityNorm(names[j]) === q) return c;
+      }
+    }
+    return null;
+  }
+
+  function haversineKm(lat1, lon1, lat2, lon2) {
+    var R = 6371, toR = Math.PI / 180;
+    var dLat = (lat2 - lat1) * toR, dLon = (lon2 - lon1) * toR;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * toR) * Math.cos(lat2 * toR) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+  }
+
+  function fmtKm(km) {
+    return km < 10 ? (Math.round(km * 10) / 10).toFixed(1) : String(Math.round(km));
+  }
+
+  function nearestCity(lat, lon) {
+    var best = null, bestD = Infinity;
+    D.CITIES.forEach(function (c) {
+      var d = haversineKm(lat, lon, c.lat, c.lon);
+      if (d < bestD) { bestD = d; best = c; }
+    });
+    return best;
+  }
+
+  function nearestFacilities(lat, lon) {
+    var care = [], hosp = [];
+    D.FACILITIES.forEach(function (f) {
+      var item = { f: f, km: haversineKm(lat, lon, f.lat, f.lon) };
+      if (f.type === 'BHU' || f.type === 'RHC') care.push(item); else hosp.push(item);
+    });
+    care.sort(function (a, b) { return a.km - b.km; });
+    hosp.sort(function (a, b) { return a.km - b.km; });
+    return { care: care[0] || null, hosp: hosp[0] || null };
+  }
+
+  function mapEmbedSrc(lat, lon) {
+    var dLon = 0.045, dLat = 0.034;
+    var bbox = [lon - dLon, lat - dLat, lon + dLon, lat + dLat].map(function (v) { return v.toFixed(5); }).join(',');
+    return 'https://www.openstreetmap.org/export/embed.html?bbox=' + bbox + '&layer=mapnik&marker=' + lat.toFixed(5) + ',' + lon.toFixed(5);
+  }
+
+  /* Localized place label for the current session location, or '' when nothing is set. */
+  function locationPlace() {
+    var loc = state.location;
+    if (!loc) return '';
+    var city = cityById(loc.cityId);
+    if (loc.kind === 'city' && city) return t(city.name);
+    if (city) return fillTemplate(ui('gpsNear'), { city: t(city.name) });
+    return ui('gpsLabel');
+  }
+
+  function cityListText() {
+    return D.CITIES.map(function (c) { return t(c.name); }).join(', ');
+  }
+
+  function locStatusText() {
+    var st = state.locStatus || { key: 'locEmpty' };
+    if (st.key === 'locEmpty' && !state.location) return '';
+    if (st.key === 'locEmpty') {
+      /* after a language switch with a location set, show the location status again */
+      if (state.location) st = (state.location.kind === 'gps') ? { key: 'locGpsOk', city: (cityById(state.location.cityId) ? t(cityById(state.location.cityId).name) : '') } : { key: 'locCityOk', city: locationPlace() };
+    }
+    return fillTemplate(ui(st.key), { city: st.city || '', place: locationPlace(), list: st.list || '' });
+  }
+
+  function renderLocation() {
+    var host = $('locBody');
+    var statusEl = $('locStatus');
+    if (!host || !statusEl) return;
+    statusEl.textContent = locStatusText();
+    statusEl.classList.remove('is-ok', 'is-error');
+    var k = (state.locStatus && state.locStatus.key) || 'locEmpty';
+    if (k === 'locGpsDenied' || k === 'locGpsTimeout' || k === 'locGpsUnsupported' || k === 'locUnknownCity' || k === 'locEmptyCity') statusEl.classList.add('is-error');
+    if (k === 'locGpsOk' || k === 'locCityOk') statusEl.classList.add('is-ok');
+    var loc = state.location;
+    if (!loc) {
+      host.innerHTML = '<p class="loc-empty" id="locEmpty">' + esc(ui('locEmpty')) + '</p>';
+      return;
+    }
+    var place = locationPlace();
+    var near = nearestFacilities(loc.lat, loc.lon);
+    var h = [];
+    if (isOnline()) {
+      h.push('<div class="map-wrap"><iframe class="map-frame" id="mapFrame" loading="lazy" referrerpolicy="no-referrer" title="' + esc(fillTemplate(ui('mapTitle'), { place: place })) + '" src="' + esc(mapEmbedSrc(loc.lat, loc.lon)) + '"></iframe></div>');
+    } else {
+      h.push('<p class="map-offline" id="mapOffline">' + esc(ui('mapOffline')) + '</p>');
+    }
+    h.push('<div class="near-box">');
+    h.push('<p class="near-place" id="nearPlace">' + esc(fillTemplate(ui('nearFor'), { place: place })) + '</p>');
+    if (near.care) {
+      h.push('<p class="near-line near-bhu" id="nearBhu">' + esc(fillTemplate(ui('nearBhu'), { name: t(near.care.f.name), type: near.care.f.type, km: fmtKm(near.care.km) })) + '</p>');
+    }
+    if (near.hosp) {
+      h.push('<p class="near-line near-hosp" id="nearHosp">' + esc(fillTemplate(ui('nearHosp'), { name: t(near.hosp.f.name), km: fmtKm(near.hosp.km) })) + '</p>');
+    }
+    var farKm = Math.max(near.care ? near.care.km : 0, near.hosp ? near.hosp.km : 0);
+    if (farKm > 80) h.push('<p class="near-line near-far" id="nearFar">' + esc(ui('nearFarNote')) + '</p>');
+    h.push('<p class="demo-tag" id="nearDemoTag">' + esc(ui('demoFacility')) + '</p>');
+    h.push('<div class="map-links">' +
+      '<a class="map-link" id="mapBhuLink" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/search?query=' + encodeURIComponent('BHU RHC ' + place) + '">' + esc(fillTemplate(ui('mapSearchBhu'), { place: place })) + '</a>' +
+      '<a class="map-link alt" id="mapHospLink" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/search?query=' + encodeURIComponent('emergency hospital ' + place) + '">' + esc(fillTemplate(ui('mapSearchHosp'), { place: place })) + '</a>' +
+      '</div>');
+    h.push('</div>');
+    host.innerHTML = h.join('');
+  }
+
+  function onGpsClick() {
+    if (state.running) return;
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator) || !navigator.geolocation) {
+      state.locStatus = { key: 'locGpsUnsupported' };
+      renderLocation();
+      return;
+    }
+    state.locStatus = { key: 'locDetecting' };
+    renderLocation();
+    var btn = $('gpsBtn');
+    if (btn) btn.disabled = true;
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (settled) return;
+      settled = true;
+      if (btn) btn.disabled = false;
+      state.locStatus = { key: 'locGpsTimeout' };
+      renderLocation();
+    }, LOC_TIMEOUT_MS);
+    function finish() { settled = true; clearTimeout(timer); if (btn) btn.disabled = false; }
+    try {
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        if (settled) return;
+        finish();
+        var lat = Number(pos && pos.coords && pos.coords.latitude);
+        var lon = Number(pos && pos.coords && pos.coords.longitude);
+        if (!isFinite(lat) || !isFinite(lon)) { state.locStatus = { key: 'locGpsTimeout' }; renderLocation(); return; }
+        var near = nearestCity(lat, lon);
+        state.location = { kind: 'gps', lat: lat, lon: lon, cityId: near ? near.id : null };
+        state.locStatus = { key: 'locGpsOk', city: near ? t(near.name) : '' };
+        invalidateResult();
+        renderLocation();
+      }, function (err) {
+        if (settled) return;
+        finish();
+        state.locStatus = { key: (err && err.code === 1) ? 'locGpsDenied' : 'locGpsTimeout' };
+        renderLocation();
+      }, LOC_GEO_OPTS);
+    } catch (e) {
+      if (!settled) { finish(); state.locStatus = { key: 'locGpsDenied' }; renderLocation(); }
+    }
+  }
+
+  function onCityUpdate() {
+    if (state.running) return;
+    var raw = $('cityInput').value;
+    if (!String(raw || '').trim()) {
+      state.locStatus = { key: 'locEmptyCity' };
+      renderLocation();
+      return;
+    }
+    var city = findCity(raw);
+    if (!city) {
+      state.locStatus = { key: 'locUnknownCity', list: cityListText() };
+      renderLocation();
+      return;
+    }
+    state.location = { kind: 'city', lat: city.lat, lon: city.lon, cityId: city.id };
+    state.locStatus = { key: 'locCityOk', city: t(city.name) };
+    invalidateResult();
+    renderLocation();
+  }
+
+  /* ---------- install (PWA) ---------- */
+  function renderInstallHelp() {
+    var host = $('installHelp');
+    if (!host) return;
+    host.innerHTML = '<div class="help-sheet" role="document">' +
+      '<h2 id="installHelpTitle">' + esc(ui('installHelpTitle')) + '</h2>' +
+      '<div class="help-block"><h3>' + ICONS.install + ' ' + esc(ui('installHelpChrome')) + '</h3><ol>' +
+      '<li>' + esc(ui('installCh1')) + '</li><li>' + esc(ui('installCh2')) + '</li><li>' + esc(ui('installCh3')) + '</li></ol></div>' +
+      '<div class="help-block"><h3>' + ICONS.share + ' ' + esc(ui('installHelpIos')) + '</h3><ol>' +
+      '<li>' + esc(ui('installIos1')) + '</li><li>' + esc(ui('installIos2')) + '</li><li>' + esc(ui('installIos3')) + '</li></ol></div>' +
+      '<p class="help-note">' + esc(ui('installHelpNote')) + '</p>' +
+      '<div class="help-actions"><button type="button" class="help-close" id="installHelpClose">' + esc(ui('installHelpClose')) + '</button></div>' +
+      '</div>';
+  }
+
+  function openInstallHelp() {
+    state.installHelpOpen = true;
+    if (!state.lastFocus) state.lastFocus = document.activeElement;
+    renderInstallHelp();
+    $('installHelp').hidden = false;
+    var b = $('installHelpClose');
+    if (b) { try { b.focus(); } catch (e) {} }
+  }
+
+  function closeInstallHelp() {
+    state.installHelpOpen = false;
+    $('installHelp').hidden = true;
+    if (state.lastFocus && state.lastFocus.focus) { try { state.lastFocus.focus(); } catch (e) {} }
+  }
+
+  function triggerInstall() {
+    var p = state.installPrompt;
+    if (p && typeof p.prompt === 'function') {
+      state.installPrompt = null;
+      try {
+        p.prompt();
+        if (p.userChoice && p.userChoice.then) { p.userChoice.then(function () {}, function () {}); }
+        return;
+      } catch (e) { /* fall through to manual instructions */ }
+    }
+    openInstallHelp();
+  }
+
+  /* ---------- static labels ---------- */
   function renderStatic() {
     $('skipLink').textContent = ui('inputTitle');
     $('pitch').textContent = ui('pitch');
     $('langLabel').textContent = ui('language');
     $('emergencyBtnText').textContent = ui('emergencyCall');
     $('emergencyBtn').setAttribute('aria-label', ui('emergencyCall'));
+    $('installBtnText').textContent = ui('installPill');
+    $('installBtn').setAttribute('aria-label', ui('installPill'));
+    $('installCardTitle').textContent = ui('installCardTitle');
+    $('installCardText').textContent = ui('installCardText');
+    $('installGetBtn').textContent = ui('installGetBtn');
+    $('heroBadge').textContent = ui('heroBadge');
+    $('heroTitle').textContent = ui('heroTitle');
+    $('heroSub').textContent = ui('heroSub');
+    $('tileAgentsT').textContent = ui('tileAgentsT');
+    $('tileAgentsS').textContent = ui('tileAgentsS');
+    $('tileGpsT').textContent = ui('tileGpsT');
+    $('tileGpsS').textContent = ui('tileGpsS');
+    $('tileDeviceT').textContent = ui('tileDeviceT');
+    $('tileDeviceS').textContent = ui('tileDeviceS');
+    $('step1Tag').textContent = ui('step1Tag');
+    $('locTitle').textContent = ui('locTitle');
+    $('locDesc').textContent = ui('locDesc');
+    $('gpsBtnText').textContent = ui('gpsBtn');
+    $('cityLabel').textContent = ui('cityLabel');
+    $('cityInput').setAttribute('placeholder', ui('cityPlaceholder'));
+    $('cityInput').setAttribute('aria-label', ui('cityLabel'));
+    $('cityUpdateBtn').textContent = ui('cityUpdate');
+    $('step2Tag').textContent = ui('step2Tag');
     $('inputTitle').textContent = ui('inputTitle');
     $('symptomLabel').textContent = ui('inputTitle');
     $('symptomText').setAttribute('placeholder', ui('inputPlaceholder'));
+    $('symLabel').textContent = ui('symLabel');
     $('examplesLabel').textContent = ui('examplesLabel');
     $('micBtnLabel').textContent = ui('micSay');
     $('micBtn').setAttribute('aria-label', ui('micSay'));
@@ -552,13 +887,17 @@
     $('traceTitle').textContent = ui('traceTitle');
     $('printDoBtn').textContent = ui('printDoPrint');
     $('printCloseBtn').textContent = ui('printClose');
+    $('staleNotice').textContent = ui('staleNotice');
     renderPills();
     renderChips();
+    renderSymptomChips();
     renderRoadmap();
+    renderLocation();
+    if (state.installHelpOpen) renderInstallHelp();
     if (!state.listening && $('micBtn').hidden) setMicStatus('');
   }
 
-  /* ---------- agent trace rendering ---------- */
+  /* ---------- agent trace: 3 x 2 grid ---------- */
   function renderTrace(steps, statuses) {
     var list = $('agentTrace');
     list.innerHTML = steps.map(function (step, i) {
@@ -569,14 +908,13 @@
       var statusLabel = ui('status_' + st);
       var out = (st === 'done' || st === 'skipped') ? '<p class="trace-out">' + esc(step.out) + '</p>' : '';
       return '<li class="trace-step is-' + st + toneCls + '" data-agent="' + step.key + '">' +
-        '<span class="trace-icon" aria-hidden="true">' + icon + '</span>' +
-        '<div><p class="trace-name">' + esc((i + 1) + '. ' + name) +
-        '<span class="trace-status">' + esc(statusLabel) + '</span></p>' + out + '</div>' +
+        '<div class="trace-head"><span class="trace-icon" aria-hidden="true">' + icon + '</span><span class="trace-status">' + esc(statusLabel) + '</span></div>' +
+        '<p class="trace-name">' + esc((i + 1) + '. ' + name) + '</p>' + out +
         '</li>';
     }).join('');
   }
 
-  /* ---------- result card rendering ---------- */
+  /* ---------- result card rendering (banner-first; big Call 1122 first for Red) ---------- */
   function secOpen(iconKey, titleKey, extraClass) {
     return '<section class="res-section ' + (extraClass || '') + '"><h3><span class="sec-ico" aria-hidden="true">' + ICONS[iconKey] + '</span>' + esc(ui(titleKey)) + '</h3>';
   }
@@ -616,13 +954,41 @@
     return why;
   }
 
+  function tagLabels(tags) {
+    return (tags || []).map(function (tg) { return t(D.TAG_LABELS[tg] || { en: tg, rm: tg, ur: tg }); });
+  }
+
+  function aiCardHtml(res) {
+    var llm = !!(res.ai && res.ai.mode === 'llm' && res.ai.summary);
+    var h = ['<div class="ai-card" id="aiCard">'];
+    h.push('<div class="ai-head"><span class="ai-title">' + esc(ui('aiCardTitle')) + '</span><span class="ai-badge' + (llm ? '' : ' offline') + '">' + esc(llm ? ui('aiBadgeOn') : ui('aiBadgeOff')) + '</span></div>');
+    if (llm) {
+      h.push('<p class="ai-summary" id="aiSummary">' + esc(ui('out_aiUnderstood') + ': ' + res.ai.summary) + '</p>');
+      var tg = (res.ai.tags && res.ai.tags.length) ? res.ai.tags : res.tags;
+      if (tg && tg.length) h.push('<p class="ai-tags">' + esc(ui('aiCardTags') + ': ' + tagLabels(tg).join(', ')) + '</p>');
+    } else {
+      h.push('<p class="ai-summary" id="aiSummary">' + esc(ui('aiCardOffline')) + '</p>');
+    }
+    h.push('<p class="ai-note">' + esc(ui('aiCardNote')) + '</p>');
+    h.push('</div>');
+    return h.join('');
+  }
+
   function buildResultHtml(res) {
     var risk = res.risk;
     var emergency = (risk === 'red');
+    var place = locationPlace();
     var h = [];
 
+    /* Red: nothing above the huge Call 1122 button except the header */
+    if (emergency) {
+      h.push('<a class="call-cta big-call" id="callNowBtn" href="tel:1122">' +
+        '<span class="bc-main">' + ICONS.phone + '<span>' + esc(ui('bigCallText')) + '</span></span>' +
+        '<span class="bc-sub">' + esc(ui('bigCallSub')) + '</span></a>');
+    }
+
     h.push('<div class="risk-banner risk-' + risk + '">');
-    h.push('<div class="risk-top"><span class="risk-word"><span class="risk-dot" aria-hidden="true"></span>' + esc(ui('riskWord_' + risk)) + '</span></div>');
+    h.push('<span class="risk-word"><span class="risk-dot" aria-hidden="true"></span>' + esc(ui('riskWord_' + risk)) + '</span>');
     h.push('<p class="risk-title">' + esc(ui('risk_' + risk)) + '</p>');
     h.push('<p class="risk-desc">' + esc(ui('riskDesc_' + risk)) + '</p>');
     h.push('</div>');
@@ -636,9 +1002,8 @@
         why.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul></div>');
     }
 
-    if (emergency) {
-      h.push('<a class="call-cta" href="tel:1122">' + ICONS.phone + '<span>' + esc(ui('emergencyCall')) + '</span></a>');
-    }
+    // AI understanding card (labelled offline dictionary mode when the AI layer was not reachable)
+    h.push(aiCardHtml(res));
 
     // What to do now
     h.push(secOpen('now', 'secNow', emergency ? 'is-emergency' : ''));
@@ -674,10 +1039,12 @@
     h.push(secOpen('go', 'secGo', emergency ? 'is-emergency' : ''));
     h.push('<p class="lead-line">' + esc(ui(emergency ? 'goRed' : (risk === 'yellow' ? 'goYellow' : 'goGreen'))) + '</p>');
     if (res.facilities.length) {
+      if (place) h.push('<p class="facility-place" id="facilityPlace">' + esc(fillTemplate(ui('facilityForCity'), { place: place })) + '</p>');
       h.push('<div class="facility-list">');
       res.facilities.forEach(function (f) {
+        var areaTxt = (place ? place + ' \u00B7 ' : '') + t(f.area);
         h.push('<div class="facility' + (emergency ? ' is-emergency' : '') + '"><span class="fac-type">' + esc(f.type) + '</span>' +
-          '<div><p class="facility-name">' + esc(t(f.name)) + '</p><p class="facility-area">' + esc(t(f.area)) + '</p></div></div>');
+          '<div><p class="facility-name">' + esc(t(f.name)) + '</p><p class="facility-area">' + esc(areaTxt) + '</p></div></div>');
       });
       h.push('</div>');
       h.push('<p class="demo-tag">' + esc(ui('demoFacility')) + '</p>');
@@ -732,8 +1099,10 @@
     // Disclaimer (always visible inside the result card)
     h.push('<div class="disclaimer-box">' + ICONS.warn + '<span>' + esc(ui('disclaimer')) + '</span></div>');
 
-    // Footer: print + stamp
-    h.push('<div class="result-footer"><button type="button" class="btn-primary" data-action="print">' + ICONS.print + ' <span>' + esc(ui('printBtn')) + '</span></button>' +
+    // Footer: share + formal report + stamp
+    h.push('<div class="result-footer">' +
+      '<button type="button" class="btn-secondary" data-action="share">' + ICONS.share + ' <span>' + esc(ui('shareBtn')) + '</span></button>' +
+      '<button type="button" class="btn-primary" data-action="print">' + ICONS.print + ' <span>' + esc(ui('printBtn')) + '</span></button>' +
       '<span class="stamp">' + esc(formatNow()) + '</span></div>');
 
     h.push('</div>');
@@ -751,9 +1120,56 @@
       card.setAttribute('lang', state.lang === 'rm' ? 'ur-Latn' : 'en');
     }
     $('resultSection').hidden = false;
+    $('staleNotice').hidden = true;
+    $('shareStatus').textContent = '';
+    state.stale = false;
   }
 
-  /* ---------- clean print / save report view ---------- */
+  /* ---------- stale-result guard: edits clear the old result ---------- */
+  function invalidateResult() {
+    if (!state.result && !state.input) return;
+    state.result = null;
+    state.input = null;
+    state.ai = null;
+    state.followUpAnswer = null;
+    state.showFollowQuestion = false;
+    state.stale = true;
+    $('resultSection').hidden = true;
+    $('resultCard').innerHTML = '';
+    $('traceCard').hidden = true;
+    $('agentTrace').innerHTML = '';
+    $('shareStatus').textContent = '';
+    $('staleNotice').textContent = ui('staleNotice');
+    $('staleNotice').hidden = false;
+    if (!$('printView').hidden) closePrint();
+  }
+
+  /* ---------- share ---------- */
+  function doShare() {
+    var res = state.result;
+    if (!res) return;
+    var lines = ['HealthBridge AI: ' + ui('risk_' + res.risk)];
+    if (res.ai && res.ai.mode === 'llm' && res.ai.summary) lines.push(ui('out_aiUnderstood') + ': ' + res.ai.summary);
+    if (locationPlace()) lines.push(locationPlace());
+    lines.push(ui(res.risk === 'red' ? 'goRed' : (res.risk === 'yellow' ? 'goYellow' : 'goGreen')));
+    lines.push(ui('disclaimer'));
+    lines.push('https://healthbridge-ai-kappa.vercel.app');
+    var text = lines.join('\n');
+    function feedback(msg) { $('shareStatus').textContent = msg || ''; }
+    try {
+      if (navigator.share) {
+        navigator.share({ title: 'HealthBridge AI', text: text }).then(function () { feedback(''); }, function () { feedback(''); });
+        return;
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { feedback(ui('shareCopied')); }, function () { feedback(ui('shareFailed')); });
+        return;
+      }
+    } catch (e) {}
+    feedback(ui('shareFailed'));
+  }
+
+  /* ---------- formal report view (in-page; print stylesheet prints the report only) ---------- */
   function printList(items) {
     if (!items.length) return '';
     return '<ul>' + items.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul>';
@@ -762,13 +1178,19 @@
   function renderPrint(res) {
     var sheet = $('printSheet');
     var emergency = (res.risk === 'red');
+    var place = locationPlace();
     var h = [];
 
     h.push('<h1 id="printHeading">' + esc(ui('printTitle')) + '</h1>');
     h.push('<p class="p-meta">' + esc(ui('printDate')) + ': ' + esc(formatNow()) + '</p>');
 
+    /* optional patient name: stays in memory only, prints locally */
+    h.push('<div class="p-name-row"><label for="reportNameInput">' + esc(ui('reportNameLabel')) + '</label>' +
+      '<input id="reportNameInput" class="p-name-input" type="text" maxlength="60" autocomplete="off" placeholder="' + esc(ui('reportNamePlaceholder')) + '" value="' + esc(state.reportName || '') + '"></div>');
+    h.push('<p class="p-name-line" id="printNameLine"' + (state.reportName ? '' : ' hidden') + '>' + esc(ui('printName')) + ': <span id="printNameValue">' + esc(state.reportName || '') + '</span></p>');
+
     h.push('<h2>' + esc(ui('printSymptoms')) + '</h2>');
-    h.push('<p>' + esc(res.input.text || ui('printSymptomsEmpty')) + '</p>');
+    h.push('<p id="printSymptomsText">' + esc(res.input.text || ui('printSymptomsEmpty')) + '</p>');
 
     h.push('<h2>' + esc(ui('printAnswers')) + '</h2>');
     h.push('<ul>');
@@ -778,6 +1200,17 @@
     var pregTxt = res.input.pregnant ? ui('opt_yes') : (res.input.pregnantRaw === 'no' ? ui('opt_no') : ui('out_notSelected'));
     h.push('<li>' + esc(ui('labelPregnant')) + ': ' + esc(pregTxt) + '</li>');
     h.push('</ul>');
+
+    h.push('<h2>' + esc(ui('printPlace')) + '</h2>');
+    h.push('<p id="printPlaceText">' + esc(place || ui('printPlaceNone')) + '</p>');
+
+    h.push('<h2>' + esc(ui('printAI')) + '</h2>');
+    if (res.ai && res.ai.mode === 'llm' && res.ai.summary) {
+      h.push('<p id="printAIText">' + esc(res.ai.summary) + '</p>');
+      if (res.ai.tags && res.ai.tags.length) h.push('<p>' + esc(ui('aiCardTags') + ': ' + tagLabels(res.ai.tags).join(', ')) + '</p>');
+    } else {
+      h.push('<p id="printAIText">' + esc(ui('printAINone')) + '</p>');
+    }
 
     h.push('<h2>' + esc(ui('printRisk')) + '</h2>');
     var shortRisk = (res.risk === 'green') ? ui('nav_home') : (res.risk === 'yellow' ? ui('nav_yellow') : ui('nav_red'));
@@ -811,7 +1244,7 @@
     h.push('<p>' + esc(ui(emergency ? 'goRed' : (res.risk === 'yellow' ? 'goYellow' : 'goGreen'))) + '</p>');
     if (res.facilities.length) {
       h.push('<ul>' + res.facilities.map(function (f) {
-        return '<li>' + esc(t(f.name)) + ' - ' + esc(t(f.area)) + '</li>';
+        return '<li>' + esc(t(f.name)) + ' - ' + esc((place ? place + ' \u00B7 ' : '') + t(f.area)) + '</li>';
       }).join('') + '</ul>');
       h.push('<p>' + esc(ui('demoFacility')) + '</p>');
     }
@@ -910,7 +1343,10 @@
           txt += ev.results[i][0].transcript;
         }
         txt = txt.replace(/\s+/g, ' ').trim();
-        if (txt) $('symptomText').value = (baseText ? baseText + ' ' : '') + txt;
+        if (txt) {
+          $('symptomText').value = (baseText ? baseText + ' ' : '') + txt;
+          invalidateResult();
+        }
       } catch (e) {}
     };
     rec.onerror = function (ev) {
@@ -970,6 +1406,7 @@
     var traceCard = $('traceCard');
     var resultSection = $('resultSection');
     traceCard.hidden = false;
+    $('staleNotice').hidden = true;
 
     if (!animate) {
       var preRes = analyze(input, state.ai);
@@ -1055,11 +1492,17 @@
     state.result = null;
     state.followUpAnswer = null;
     state.showFollowQuestion = false;
+    state.reportName = '';
+    state.stale = false;
     renderPills();
     setMicStatus('');
     $('traceCard').hidden = true;
     $('resultSection').hidden = true;
     $('agentTrace').innerHTML = '';
+    $('resultCard').innerHTML = '';
+    $('shareStatus').textContent = '';
+    $('staleNotice').hidden = true;
+    if (!$('printView').hidden) closePrint();
     $('symptomText').focus();
   }
 
@@ -1090,6 +1533,23 @@
     }
   }
 
+  /* ---------- service worker (installable PWA; HTTPS only, localhost allowed for tests) ---------- */
+  function setupServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    var secure = false;
+    try {
+      secure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    } catch (e) { secure = false; }
+    if (!secure) return;
+    var register = function () {
+      try {
+        navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(function () {});
+      } catch (e) {}
+    };
+    if (document.readyState === 'complete') register();
+    else window.addEventListener('load', register);
+  }
+
   /* ---------- events + init ---------- */
   function bindEvents() {
     $('langSelect').addEventListener('change', function () {
@@ -1108,6 +1568,7 @@
         this.removeAttribute('aria-invalid');
         if ($('micStatus').classList.contains('is-error')) setMicStatus('');
       }
+      invalidateResult();
     });
 
     $('inputCard').addEventListener('click', function (ev) {
@@ -1122,10 +1583,11 @@
             b.setAttribute('aria-pressed', b.getAttribute('data-value') === val ? 'true' : 'false');
           });
         }
+        invalidateResult();
         return;
       }
       var chip = closestEl(ev.target, '.chip');
-      if (chip) {
+      if (chip && chip.hasAttribute('data-chip')) {
         var idx = Number(chip.getAttribute('data-chip'));
         var ex = D.EXAMPLES[idx];
         if (!ex) return;
@@ -1137,6 +1599,22 @@
         $('symptomText').removeAttribute('aria-invalid');
         setMicStatus('');
         renderPills();
+        invalidateResult();
+        return;
+      }
+      var symBtn = closestEl(ev.target, '.sym-chip');
+      if (symBtn) {
+        var symId = symBtn.getAttribute('data-sym');
+        var preset = null;
+        for (var i = 0; i < D.SYMPTOM_PRESETS.length; i++) { if (D.SYMPTOM_PRESETS[i].id === symId) { preset = D.SYMPTOM_PRESETS[i]; break; } }
+        if (!preset) return;
+        var ta = $('symptomText');
+        var cur = ta.value.trim();
+        var addTxt = t(preset.text);
+        ta.value = cur ? (cur + ' ' + addTxt) : addTxt;
+        ta.removeAttribute('aria-invalid');
+        setMicStatus('');
+        invalidateResult();
       }
     });
 
@@ -1159,6 +1637,8 @@
         refreshFromState('#followResult');
       } else if (action === 'print') {
         openPrint();
+      } else if (action === 'share') {
+        doShare();
       }
     });
 
@@ -1169,8 +1649,44 @@
     $('printView').addEventListener('click', function (ev) {
       if (ev.target === $('printView')) closePrint();
     });
+    $('printSheet').addEventListener('input', function (ev) {
+      var tgt = ev.target;
+      if (!tgt || tgt.id !== 'reportNameInput') return;
+      state.reportName = String(tgt.value || '').replace(/[\r\n]+/g, ' ').slice(0, 60);
+      var line = $('printNameLine');
+      var val = $('printNameValue');
+      if (line && val) {
+        val.textContent = state.reportName;
+        line.hidden = !state.reportName;
+      }
+    });
+
+    $('gpsBtn').addEventListener('click', onGpsClick);
+    $('cityUpdateBtn').addEventListener('click', onCityUpdate);
+    $('cityInput').addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); onCityUpdate(); }
+    });
+
+    $('installBtn').addEventListener('click', triggerInstall);
+    $('installGetBtn').addEventListener('click', triggerInstall);
+    $('installHelp').addEventListener('click', function (ev) {
+      if (ev.target === $('installHelp') || closestEl(ev.target, '#installHelpClose')) closeInstallHelp();
+    });
+    window.addEventListener('beforeinstallprompt', function (e) {
+      try { e.preventDefault(); } catch (err) {}
+      state.installPrompt = e;
+    });
+    window.addEventListener('appinstalled', function () {
+      state.installPrompt = null;
+      if (state.installHelpOpen) closeInstallHelp();
+    });
+    window.addEventListener('online', function () { renderLocation(); });
+    window.addEventListener('offline', function () { renderLocation(); });
+
     document.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape' && !$('printView').hidden) closePrint();
+      if (ev.key !== 'Escape') return;
+      if (!$('installHelp').hidden) { closeInstallHelp(); return; }
+      if (!$('printView').hidden) closePrint();
     });
   }
 
@@ -1183,6 +1699,7 @@
     bindEvents();
     setupVoice();
     renderStatic();
+    setupServiceWorker();
   }
 
   window.HB_APP = {
@@ -1196,6 +1713,10 @@
     callLlm: callLlm,
     sanitizeLlmResponse: sanitizeLlmResponse,
     llmUnavailable: llmUnavailable,
+    invalidateResult: invalidateResult,
+    findCity: findCity,
+    nearestFacilities: nearestFacilities,
+    locationPlace: locationPlace,
     ui: ui,
     t: t
   };

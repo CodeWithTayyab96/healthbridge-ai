@@ -54,6 +54,8 @@ var BAD_SUMMARY_PATTERNS = [
   /\b(you have|you've got|suffering from|likely (a|an)|probably (a|an)|(it is|this is|it's) (a|an))\b/i,
   /\b(typhoid|pneumonia|malaria|dengue|gastroenteritis|influenza|stroke|heart attack|diabetes|hypertension|migraine|anemia|anaemia|epilepsy|sepsis|appendicitis|covid|hepatitis|tuberculosis)\b/i,
   /\b(no emergency|not an emergency|not emergency|nothing serious|not serious|you are fine|you're fine|it is fine|it's fine|all fine|harmless|do not worry|don't worry)\b/i
+  ,/\b(no clear symptoms|no symptoms|symptoms were not (given|provided|mentioned)|not specified|none reported|no symptom information)\b/i
+  ,/(koi wazeh symptom nahi|koi symptom nahi|koi alamaat nahi|کوئی واضح علامات نہیں|کوئی علامات نہیں|کوئی واضح علامت نہیں)/i
 ];
 
 function buildSystemPrompt(language) {
