@@ -59,10 +59,8 @@ async function callFac(req) {
 }
 const FAC_HOST = 'healthbridge-ai-kappa.vercel.app';
 const FAC_HEADERS = { host: FAC_HOST, origin: 'https://' + FAC_HOST, 'content-type': 'application/json' };
-const FAC_ENDPOINTS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
-];
+const FAC_ENDPOINTS = ['https://overpass-api.de/api/interpreter'];
+const NOMINATIM_SEARCH = 'https://nominatim.openstreetmap.org/search';
 function overpassReply(elements) {
   return { ok: true, status: 200, json: async () => ({ version: 0.6, elements }) };
 }
@@ -136,27 +134,48 @@ async function apiFacilityTests() {
     eq(logs.length, 0, 'no server logging');
   });
 
-  await test('Facilities API: first Overpass endpoint fails -> second endpoint used once; both failing -> available:false with reason', async () => {
+  await test('Facilities API: Overpass fails -> OpenStreetMap Nominatim bounded fallback (1 req/s, health types only); both failing -> classified fallback', async () => {
     facInternals.rateBuckets.clear(); calls = [];
-    impl = async (url, init) => {
+    impl = async (url) => {
       if (url === FAC_ENDPOINTS[0]) return { ok: false, status: 504, json: async () => ({}) };
-      return overpassReply([{ type: 'node', id: 1, lat: 27.561, lon: 68.213, tags: { name: 'Fallback Clinic', amenity: 'clinic' } }]);
+      if (url.startsWith(NOMINATIM_SEARCH + '?')) {
+        const q = new URL(url).searchParams.get('q');
+        if (q === 'hospital') return { ok: true, status: 200, json: async () => ([
+          { category: 'amenity', type: 'hospital', name: 'Fallback Hospital', lat: '31.420', lon: '73.080', osm_type: 'node', osm_id: 9, extratags: { opening_hours: '24/7', healthcare: 'hospital' } },
+          { category: 'amenity', type: 'pharmacy', name: 'Not A Clinic', lat: '31.421', lon: '73.081', osm_type: 'node', osm_id: 10 }
+        ]) };
+        return { ok: true, status: 200, json: async () => ([]) };
+      }
+      throw new Error('unexpected url ' + url);
     };
+    const t0 = Date.now();
     let r = await callFac({ method: 'POST', headers: FAC_HEADERS, body: { lat: 31.4187, lon: 73.0791 } });
-    assert(r.json.available === true && r.json.elements[0].tags.name === 'Fallback Clinic', 'fallback endpoint success');
-    eq(calls.length, 2, 'first endpoint then backup');
-    assert(calls[1].url.startsWith(FAC_ENDPOINTS[1] + '?data='), 'backup endpoint uses GET with data query');
-    assert(calls[1].init.method === 'GET', 'backup uses GET');
+    const elapsed = Date.now() - t0;
+    eq(r.json.available, true);
+    eq(r.json.elements.length, 1, 'pharmacy filtered out');
+    eq(r.json.elements[0].tags.name, 'Fallback Hospital');
+    eq(r.json.elements[0].tags.opening_hours, '24/7');
+    eq(calls.length, 3, 'Overpass once + Nominatim hospital + clinic');
+    assert(calls[1].url.startsWith(NOMINATIM_SEARCH + '?'), 'Nominatim search URL');
+    const np1 = new URL(calls[1].url).searchParams;
+    eq(np1.get('q'), 'hospital');
+    eq(np1.get('bounded'), '1');
+    eq(np1.get('format'), 'jsonv2');
+    assert(/^[-0-9.]+,[-0-9.]+,[-0-9.]+,[-0-9.]+$/.test(np1.get('viewbox')), 'bounded viewbox around coordinates');
+    eq(new URL(calls[2].url).searchParams.get('q'), 'clinic');
+    assert(/^HealthBridgeAI\/1\.0 \(\+https:\/\//.test(calls[1].init.headers['User-Agent']), 'Nominatim User-Agent');
+    assert(elapsed >= 900, 'Nominatim calls spaced about 1 second apart: ' + elapsed + 'ms');
 
     calls = []; impl = async () => { const e = new Error('aborted'); e.name = 'AbortError'; throw e; };
     r = await callFac({ method: 'POST', headers: FAC_HEADERS, body: { lat: 30.1798, lon: 66.975 } });
     eq(r.status, 200);
     eq(r.json, { available: false, reason: 'timeout' });
-    eq(calls.length, 2, 'one attempt per endpoint, no rapid retries');
+    eq(calls.length, 3, 'one Overpass attempt + at most two Nominatim terms, no rapid retries');
 
     calls = []; impl = async () => ({ ok: true, status: 200, json: async () => ({ version: 0.6, elements: [] }) });
     r = await callFac({ method: 'POST', headers: FAC_HEADERS, body: { lat: 24.86, lon: 67.01 } });
-    assert(r.json.available === true && Array.isArray(r.json.elements) && r.json.elements.length === 0, 'empty result is a valid empty list');
+    assert(r.json.available === true && Array.isArray(r.json.elements) && r.json.elements.length === 0, 'empty Overpass result is a valid empty list');
+    eq(calls.length, 1, 'zero Overpass results do not trigger extra queries');
   });
 
   await test('Facilities API: in-memory rate limit 30/min per IP -> 31st returns available:false reason:rate_limited', async () => {

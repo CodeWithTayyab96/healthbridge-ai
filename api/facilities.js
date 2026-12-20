@@ -1,30 +1,35 @@
 'use strict';
 
-/* HealthBridge AI - real nearby facility lookup via OpenStreetMap Overpass API (Vercel serverless function).
+/* HealthBridge AI - real nearby facility lookup via OpenStreetMap (Vercel serverless function).
  *
  * Node built-ins + global fetch only. No dependencies, no API key.
  *
- * Why a proxy: the public Overpass instances are sometimes slow or block browser CORS from some networks.
- * The browser sends only the chosen coordinates over a same-origin POST; this function asks Overpass once
- * (with one fallback public endpoint if the first is unreachable/times out within the budget), trims the
- * result to the fields the app displays, and returns it. Nothing is stored, cached or logged on the server:
- * no coordinates, no symptom text, no IP-linked records beyond the short in-memory rate-limit counter.
+ * Primary source: the public OpenStreetMap Overpass API (FOSSGIS), one 15 km query per selection with
+ * a policy-compliant User-Agent and POST body. Public Overpass is often overloaded, so if it fails or
+ * times out inside its slice of the budget this function falls back to OpenStreetMap Nominatim bounded
+ * search (also free, no key, max 1 request/second, attribution OpenStreetMap contributors). Both are
+ * OpenStreetMap data; the app labels it "Facility data: OpenStreetMap contributors".
+ *
+ * Why a proxy: CORS and rate-limit control. The browser sends only the chosen coordinates over a
+ * same-origin POST; nothing is stored, cached or logged on the server: no coordinates, no symptom
+ * text, no IP-linked records beyond the short in-memory rate-limit counter.
  *
  * The app itself does the distance sort, type labels and demo fallback. Real data is always labelled
- * "Facility data: OpenStreetMap contributors" and "verify before travelling, data may be incomplete".
+ * "verify before travelling, data may be incomplete".
  */
 
-/* Public Overpass instances. Main FOSSGIS server first (custom User-Agent + POST body as its usage
- * policy requires), then the VK Maps mirror over GET if the first fails fast inside the budget. */
 var OVERPASS_ENDPOINTS = [
-  { url: 'https://overpass-api.de/api/interpreter', method: 'POST' },
-  { url: 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', method: 'GET' }
+  { url: 'https://overpass-api.de/api/interpreter', method: 'POST' }
 ];
+var NOMINATIM_SEARCH = 'https://nominatim.openstreetmap.org/search';
+var NOMINATIM_TERMS = ['hospital', 'clinic'];
+var NOMINATIM_GAP_MS = 1100;      /* Nominatim usage policy: at most 1 request per second */
 var OVERPASS_USER_AGENT = 'HealthBridgeAI/1.0 (+https://healthbridge-ai-kappa.vercel.app)';
 var RADIUS_M = 15000;
 var MAX_ELEMENTS = 30;
 var TOTAL_BUDGET_MS = 9000;       /* stays under the browser's 12 second cap and Vercel's function limit */
-var ATTEMPT_TIMEOUT_MS = 8000;
+var OVERPASS_ATTEMPT_TIMEOUT_MS = 2600;
+var NOMINATIM_ATTEMPT_TIMEOUT_MS = 3000;
 var MAX_BODY_BYTES = 512;
 var RATE_LIMIT = 30;
 var RATE_WINDOW_MS = 60 * 1000;
@@ -187,6 +192,88 @@ async function queryEndpoint(ep, q, timeoutMs) {
   }
 }
 
+function nominatimViewbox(lat, lon) {
+  var dLat = (RADIUS_M / 1000) / 111.0;
+  var cos = Math.max(0.2, Math.cos(lat * Math.PI / 180));
+  var dLon = (RADIUS_M / 1000) / (111.0 * cos);
+  return [lon - dLon, lat + dLat, lon + dLon, lat - dLat].map(function (v) { return v.toFixed(5); }).join(',');
+}
+
+/* Parse Nominatim jsonv2 results into the same trimmed element shape as Overpass. Only real health
+ * places (amenity hospital/clinic/doctors or healthcare) are kept; pharmacies etc. are dropped. */
+function nominatimElements(arr) {
+  var out = [];
+  if (!Array.isArray(arr)) return out;
+  var accepted = ['hospital', 'clinic', 'doctors', 'healthcare', 'health_centre', 'doctor'];
+  for (var i = 0; i < arr.length && out.length < MAX_ELEMENTS; i++) {
+    var r = arr[i];
+    if (!r || typeof r !== 'object') continue;
+    var cat = String(r.category || '').toLowerCase();
+    var typ = String(r.type || '').toLowerCase();
+    var extra = r.extratags || {};
+    var hc = typeof extra.healthcare === 'string' ? extra.healthcare.toLowerCase() : '';
+    var isHealth = (cat === 'amenity' && accepted.indexOf(typ) !== -1 && typ !== 'healthcare') ||
+      cat === 'healthcare' || accepted.indexOf(hc) !== -1;
+    if (!isHealth) continue;
+    var lat = Number(r.lat), lon = Number(r.lon);
+    if (!isFinite(lat) || !isFinite(lon)) continue;
+    var name = String(r.name || '').trim();
+    if (!name && typeof r.display_name === 'string') name = r.display_name.split(',')[0].trim();
+    if (!name) continue;
+    var tags = { name: name.slice(0, 120) };
+    var amenity = cat === 'amenity' ? typ : (typeof extra.amenity === 'string' ? extra.amenity : '');
+    if (amenity) tags.amenity = amenity.slice(0, 40);
+    if (hc) tags.healthcare = hc.slice(0, 40);
+    if (typeof extra.opening_hours === 'string' && extra.opening_hours.trim()) tags.opening_hours = extra.opening_hours.trim().slice(0, 120);
+    out.push({ type: String(r.osm_type || ''), id: r.osm_id, lat: lat, lon: lon, tags: tags });
+  }
+  return out;
+}
+
+async function nominatimLookup(lat, lon, deadline) {
+  var viewbox = nominatimViewbox(lat, lon);
+  var elements = [];
+  var anyOk = false;
+  var last = { ok: false, reason: 'unavailable' };
+  for (var i = 0; i < NOMINATIM_TERMS.length; i++) {
+    if (i > 0) {
+      var wait = Math.min(NOMINATIM_GAP_MS, Math.max(0, deadline - Date.now() - 400));
+      if (wait > 0) await new Promise(function (r) { setTimeout(r, wait); });
+    }
+    var remaining = deadline - Date.now();
+    if (remaining < 500) break;
+    var controller = new AbortController();
+    var timer = setTimeout(function () { try { controller.abort(); } catch (e) {} }, Math.min(NOMINATIM_ATTEMPT_TIMEOUT_MS, remaining));
+    var params = new URLSearchParams({
+      format: 'jsonv2', q: NOMINATIM_TERMS[i], viewbox: viewbox, bounded: '1',
+      limit: '25', addressdetails: '0', extratags: '1', 'accept-language': 'en'
+    });
+    try {
+      var resp = await fetch(NOMINATIM_SEARCH + '?' + params.toString(), {
+        method: 'GET',
+        headers: { 'Accept': 'application/json', 'User-Agent': OVERPASS_USER_AGENT },
+        signal: controller.signal
+      });
+      if (resp && resp.ok) {
+        var data = await resp.json();
+        anyOk = true;
+        elements = elements.concat(nominatimElements(data));
+      } else {
+        var status = resp ? resp.status : 0;
+        last = { ok: false, reason: status === 429 ? 'rate_limited' : (status === 408 ? 'timeout' : 'unavailable'), status: status };
+        if (status === 403 || status === 400) break;
+      }
+    } catch (e) {
+      var aborted = e && (e.name === 'AbortError' || e.code === 'ABORT_ERR');
+      last = { ok: false, reason: aborted ? 'timeout' : 'unavailable' };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  if (anyOk) return { ok: true, elements: elements.slice(0, MAX_ELEMENTS) };
+  return last;
+}
+
 async function lookupFacilities(lat, lon) {
   var start = Date.now();
   var deadline = start + TOTAL_BUDGET_MS;
@@ -194,15 +281,16 @@ async function lookupFacilities(lat, lon) {
   var last = { ok: false, reason: 'unavailable' };
   for (var i = 0; i < OVERPASS_ENDPOINTS.length; i++) {
     var remaining = deadline - Date.now();
-    if (remaining < 500 && i > 0) break;
-    var timeout = Math.max(500, Math.min(ATTEMPT_TIMEOUT_MS, remaining));
+    if (remaining < 500) break;
+    var timeout = Math.max(500, Math.min(OVERPASS_ATTEMPT_TIMEOUT_MS, remaining));
     var r = await queryEndpoint(OVERPASS_ENDPOINTS[i], q, timeout);
     if (r.ok) return r;
     last = r;
-    /* Do not try the backup endpoint after a permanent client rejection (e.g. 400/403). */
-    if (r.status === 400 || r.status === 403 || r.status === 404) break;
   }
-  return last;
+  /* Overpass failed/timed out: real OpenStreetMap facilities via Nominatim bounded search. */
+  var nom = await nominatimLookup(lat, lon, deadline);
+  if (nom.ok) return nom;
+  return nom.reason ? nom : last;
 }
 
 async function handler(req, res) {
@@ -260,6 +348,8 @@ module.exports = handler;
 module.exports._internals = {
   buildQuery: buildQuery,
   cleanElements: cleanElements,
+  nominatimElements: nominatimElements,
+  nominatimViewbox: nominatimViewbox,
   lookupFacilities: lookupFacilities,
   rateBuckets: rateBuckets,
   DEFAULT_ENDPOINT: OVERPASS_ENDPOINTS[0].url
