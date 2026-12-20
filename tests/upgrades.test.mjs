@@ -142,7 +142,8 @@ async function apiFacilityTests() {
         const q = new URL(url).searchParams.get('q');
         if (q === 'hospital') return { ok: true, status: 200, json: async () => ([
           { category: 'amenity', type: 'hospital', name: 'Fallback Hospital', lat: '31.420', lon: '73.080', osm_type: 'node', osm_id: 9, extratags: { opening_hours: '24/7', healthcare: 'hospital' } },
-          { category: 'amenity', type: 'pharmacy', name: 'Not A Clinic', lat: '31.421', lon: '73.081', osm_type: 'node', osm_id: 10 }
+          { category: 'amenity', type: 'pharmacy', name: 'Not A Clinic', lat: '31.421', lon: '73.081', osm_type: 'node', osm_id: 10 },
+          { category: 'amenity', type: 'hospital', name: 'Corner Hospital Too Far', lat: '31.55', lon: '73.20', osm_type: 'node', osm_id: 11 }
         ]) };
         return { ok: true, status: 200, json: async () => ([]) };
       }
@@ -152,7 +153,7 @@ async function apiFacilityTests() {
     let r = await callFac({ method: 'POST', headers: FAC_HEADERS, body: { lat: 31.4187, lon: 73.0791 } });
     const elapsed = Date.now() - t0;
     eq(r.json.available, true);
-    eq(r.json.elements.length, 1, 'pharmacy filtered out');
+    eq(r.json.elements.length, 1, 'pharmacy and >15 km viewbox-corner result filtered out');
     eq(r.json.elements[0].tags.name, 'Fallback Hospital');
     eq(r.json.elements[0].tags.opening_hours, '24/7');
     eq(calls.length, 3, 'Overpass once + Nominatim hospital + clinic');

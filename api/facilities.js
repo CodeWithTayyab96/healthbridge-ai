@@ -199,11 +199,21 @@ function nominatimViewbox(lat, lon) {
   return [lon - dLon, lat + dLat, lon + dLon, lat - dLat].map(function (v) { return v.toFixed(5); }).join(',');
 }
 
+function radialKm(lat1, lon1, lat2, lon2) {
+  var R = 6371, toR = Math.PI / 180;
+  var dLat = (lat2 - lat1) * toR, dLon = (lon2 - lon1) * toR;
+  var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * toR) * Math.cos(lat2 * toR) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
 /* Parse Nominatim jsonv2 results into the same trimmed element shape as Overpass. Only real health
- * places (amenity hospital/clinic/doctors or healthcare) are kept; pharmacies etc. are dropped. */
-function nominatimElements(arr) {
+ * places (amenity hospital/clinic/doctors or healthcare) are kept; pharmacies etc. are dropped.
+ * The bounded viewbox is a square whose corners reach ~21 km, so results are also filtered to the
+ * 15 km straight-line radius around the selected point. */
+function nominatimElements(arr, baseLat, baseLon) {
   var out = [];
   if (!Array.isArray(arr)) return out;
+  var hasBase = typeof baseLat === 'number' && typeof baseLon === 'number' && isFinite(baseLat) && isFinite(baseLon);
   var accepted = ['hospital', 'clinic', 'doctors', 'healthcare', 'health_centre', 'doctor'];
   for (var i = 0; i < arr.length && out.length < MAX_ELEMENTS; i++) {
     var r = arr[i];
@@ -217,6 +227,7 @@ function nominatimElements(arr) {
     if (!isHealth) continue;
     var lat = Number(r.lat), lon = Number(r.lon);
     if (!isFinite(lat) || !isFinite(lon)) continue;
+    if (hasBase && radialKm(baseLat, baseLon, lat, lon) > (RADIUS_M / 1000) + 0.05) continue;
     var name = String(r.name || '').trim();
     if (!name && typeof r.display_name === 'string') name = r.display_name.split(',')[0].trim();
     if (!name) continue;
@@ -257,7 +268,7 @@ async function nominatimLookup(lat, lon, deadline) {
       if (resp && resp.ok) {
         var data = await resp.json();
         anyOk = true;
-        elements = elements.concat(nominatimElements(data));
+        elements = elements.concat(nominatimElements(data, lat, lon));
       } else {
         var status = resp ? resp.status : 0;
         last = { ok: false, reason: status === 429 ? 'rate_limited' : (status === 408 ? 'timeout' : 'unavailable'), status: status };
@@ -350,6 +361,7 @@ module.exports._internals = {
   cleanElements: cleanElements,
   nominatimElements: nominatimElements,
   nominatimViewbox: nominatimViewbox,
+  radialKm: radialKm,
   lookupFacilities: lookupFacilities,
   rateBuckets: rateBuckets,
   DEFAULT_ENDPOINT: OVERPASS_ENDPOINTS[0].url
