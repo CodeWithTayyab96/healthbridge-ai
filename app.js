@@ -28,11 +28,12 @@
     followUpAnswer: null,
     showFollowQuestion: false,
     running: false,
+    runSeq: 0,             /* run token: invalidating / resetting / a new run cancels an in-flight pipeline */
     pendingRerender: false,
     listening: false,
     recognition: null,
     lastFocus: null,
-    location: null,        /* { kind:'city'|'gps', lat, lon, cityId } - in memory only, never stored or sent anywhere except the map embed the user sees */
+    location: null,        /* { kind:'city'|'gps'|'unknown', lat, lon, cityId, label } - in memory only, never stored or sent anywhere except the map embed the user sees */
     locStatus: { key: 'locEmpty' },
     installPrompt: null,   /* deferred beforeinstallprompt event, if the browser offers one */
     reportName: '',        /* optional name for the formal report, memory only */
@@ -365,13 +366,10 @@
       }
     }
 
-    /* Agent 5: Care Navigation Agent */
-    var facilities = [];
-    if (finalRisk === 'yellow') {
-      facilities = D.FACILITIES.filter(function (f) { return f.type === 'BHU' || f.type === 'RHC'; });
-    } else if (finalRisk === 'red') {
-      facilities = D.FACILITIES.filter(function (f) { return f.type === 'THQ' || f.type === 'DHQ'; });
-    }
+    /* Agent 5: Care Navigation Agent
+     * Facility items come from the selected demo area (BHU + RHC for Yellow, its THQ or DHQ for Red),
+     * or from the honest generic fallback when no demo area matches. Green needs none. */
+    var facilities = facilitiesForRisk(finalRisk);
 
     return {
       input: {
@@ -624,7 +622,9 @@
     }).join('');
   }
 
-  /* ---------- location: cities, GPS, map, nearest demo facilities ---------- */
+  /* ---------- location: demo areas, GPS, map, per-area demo facilities ---------- */
+  var AREA_MAX_KM = 70;   /* GPS farther than this from every demo city = no demo area (honest generic fallback) */
+
   function cityById(id) {
     for (var i = 0; i < D.CITIES.length; i++) { if (D.CITIES[i].id === id) return D.CITIES[i]; }
     return null;
@@ -671,15 +671,68 @@
     return best;
   }
 
-  function nearestFacilities(lat, lon) {
-    var care = [], hosp = [];
-    D.FACILITIES.forEach(function (f) {
-      var item = { f: f, km: haversineKm(lat, lon, f.lat, f.lon) };
-      if (f.type === 'BHU' || f.type === 'RHC') care.push(item); else hosp.push(item);
-    });
-    care.sort(function (a, b) { return a.km - b.km; });
-    hosp.sort(function (a, b) { return a.km - b.km; });
-    return { care: care[0] || null, hosp: hosp[0] || null };
+  /* Demo area record for a demo city (distances are small demo estimates from the city centre). */
+  function areaOfCity(cityId) {
+    if (!cityId || !D.AREAS) return null;
+    return D.AREAS[cityId] || null;
+  }
+
+  /* The demo city whose area is currently active, or null (nothing chosen / unknown place / GPS far away). */
+  function areaCity(loc) {
+    if (!loc || !loc.cityId) return null;
+    var c = cityById(loc.cityId);
+    return (c && areaOfCity(loc.cityId)) ? c : null;
+  }
+
+  /* Per-area demo facilities: a named BHU, RHC and THQ/DHQ. Names, hours and distances are all placeholders (demo). */
+  function areaFacilities(cityId) {
+    var city = cityById(cityId);
+    var ar = areaOfCity(cityId);
+    if (!city || !ar) return [];
+    var cn = t(city.name);
+    function mk(kind, type, nameKey, hoursKey, km) {
+      return {
+        id: city.id + '-' + kind,
+        kind: kind,
+        type: type,
+        km: km,
+        name: fillTemplate(ui(nameKey), { city: cn }),
+        area: fillTemplate(ui('areaFacilitySub'), { km: fmtKm(km), city: cn }) + ' \u00B7 ' + ui(hoursKey)
+      };
+    }
+    var hosp = (ar.hospType === 'THQ')
+      ? mk('hosp', 'THQ', 'areaNameThq', 'hoursHosp', ar.hospKm)
+      : mk('hosp', 'DHQ', 'areaNameDhq', 'hoursHosp', ar.hospKm);
+    return [
+      mk('bhu', 'BHU', 'areaNameBhu', 'hoursBhu', ar.bhuKm),
+      mk('rhc', 'RHC', 'areaNameRhc', 'hoursRhc', ar.rhcKm),
+      hosp
+    ];
+  }
+
+  /* Generic fallback when no demo area matches: no placeholders, no distances, honest wording only. */
+  function genericFacilities(risk) {
+    var note = ui('genericFacilityNote');
+    if (risk === 'yellow') {
+      return [
+        { id: 'generic-bhu', kind: 'bhu', type: 'BHU', name: ui('genericBhuName'), area: note },
+        { id: 'generic-rhc', kind: 'rhc', type: 'RHC', name: ui('genericRhcName'), area: note }
+      ];
+    }
+    if (risk === 'red') {
+      return [{ id: 'generic-hosp', kind: 'hosp', type: 'THQ / DHQ', name: ui('genericHospName'), area: note }];
+    }
+    return [];
+  }
+
+  /* The facility list for the result card and the report: the active area's demo facilities, or the generic fallback. */
+  function facilitiesForRisk(risk) {
+    if (risk !== 'yellow' && risk !== 'red') return [];
+    var city = areaCity(state.location);
+    if (!city) return genericFacilities(risk);
+    var all = areaFacilities(city.id);
+    if (risk === 'yellow') return all.filter(function (f) { return f.kind === 'bhu' || f.kind === 'rhc'; });
+    return all.filter(function (f) { return f.kind === 'hosp'; });
   }
 
   function mapEmbedSrc(lat, lon) {
@@ -692,24 +745,50 @@
   function locationPlace() {
     var loc = state.location;
     if (!loc) return '';
+    if (loc.kind === 'unknown') return loc.label || '';
     var city = cityById(loc.cityId);
     if (loc.kind === 'city' && city) return t(city.name);
-    if (city) return fillTemplate(ui('gpsNear'), { city: t(city.name) });
+    if (city && areaOfCity(city.id)) return fillTemplate(ui('gpsNear'), { city: t(city.name) });
     return ui('gpsLabel');
-  }
-
-  function cityListText() {
-    return D.CITIES.map(function (c) { return t(c.name); }).join(', ');
   }
 
   function locStatusText() {
     var st = state.locStatus || { key: 'locEmpty' };
     if (st.key === 'locEmpty' && !state.location) return '';
-    if (st.key === 'locEmpty') {
-      /* after a language switch with a location set, show the location status again */
-      if (state.location) st = (state.location.kind === 'gps') ? { key: 'locGpsOk', city: (cityById(state.location.cityId) ? t(cityById(state.location.cityId).name) : '') } : { key: 'locCityOk', city: locationPlace() };
+    if (st.key === 'locEmpty' && state.location) {
+      /* after a language switch with a location set, show the status for the current location again */
+      var loc = state.location, city = cityById(loc.cityId);
+      if (loc.kind === 'unknown') st = { key: 'locUnknownCity', place: loc.label || '' };
+      else if (loc.kind === 'city' && city) st = { key: 'locCityOk', city: t(city.name) };
+      else if (city && areaOfCity(city.id)) st = { key: 'locGpsOk', city: t(city.name) };
+      else st = { key: 'locGpsFar' };
     }
-    return fillTemplate(ui(st.key), { city: st.city || '', place: locationPlace(), list: st.list || '' });
+    return fillTemplate(ui(st.key), { city: st.city || '', place: st.place || locationPlace(), list: st.list || '' });
+  }
+
+  /* Area dropdown: one option per demo city plus an empty placeholder (no city is pre-selected). */
+  function renderAreaSelect() {
+    var sel = $('areaSelect');
+    if (!sel) return;
+    var cur = (state.location && state.location.cityId) ? state.location.cityId : '';
+    var html = '<option value="">' + esc(ui('areaPickPlaceholder')) + '</option>';
+    D.CITIES.forEach(function (c) {
+      html += '<option value="' + esc(c.id) + '">' + esc(t(c.name)) + '</option>';
+    });
+    sel.innerHTML = html;
+    sel.value = cur;
+    if (sel.value !== cur) sel.value = '';
+    sel.setAttribute('aria-label', ui('areaPickLabel'));
+    var lab = $('areaLabel');
+    if (lab) lab.textContent = ui('areaPickLabel');
+  }
+
+  function syncAreaSelect() {
+    var sel = $('areaSelect');
+    if (!sel) return;
+    var id = (state.location && state.location.cityId) ? state.location.cityId : '';
+    sel.value = id;
+    if (sel.value !== id) sel.value = '';
   }
 
   function renderLocation() {
@@ -719,7 +798,7 @@
     statusEl.textContent = locStatusText();
     statusEl.classList.remove('is-ok', 'is-error');
     var k = (state.locStatus && state.locStatus.key) || 'locEmpty';
-    if (k === 'locGpsDenied' || k === 'locGpsTimeout' || k === 'locGpsUnsupported' || k === 'locUnknownCity' || k === 'locEmptyCity') statusEl.classList.add('is-error');
+    if (k === 'locGpsDenied' || k === 'locGpsTimeout' || k === 'locGpsUnsupported' || k === 'locEmptyCity' || k === 'locUnknownCity') statusEl.classList.add('is-error');
     if (k === 'locGpsOk' || k === 'locCityOk') statusEl.classList.add('is-ok');
     var loc = state.location;
     if (!loc) {
@@ -727,24 +806,32 @@
       return;
     }
     var place = locationPlace();
-    var near = nearestFacilities(loc.lat, loc.lon);
+    var city = areaCity(loc);
     var h = [];
-    if (isOnline()) {
-      h.push('<div class="map-wrap"><iframe class="map-frame" id="mapFrame" loading="lazy" referrerpolicy="no-referrer" title="' + esc(fillTemplate(ui('mapTitle'), { place: place })) + '" src="' + esc(mapEmbedSrc(loc.lat, loc.lon)) + '"></iframe></div>');
-    } else {
-      h.push('<p class="map-offline" id="mapOffline">' + esc(ui('mapOffline')) + '</p>');
+    var hasCoords = ((loc.kind === 'gps' || loc.kind === 'city') && typeof loc.lat === 'number' && typeof loc.lon === 'number' && isFinite(loc.lat) && isFinite(loc.lon));
+    if (hasCoords) {
+      if (isOnline()) {
+        h.push('<div class="map-wrap"><iframe class="map-frame" id="mapFrame" loading="lazy" referrerpolicy="no-referrer" title="' + esc(fillTemplate(ui('mapTitle'), { place: place })) + '" src="' + esc(mapEmbedSrc(loc.lat, loc.lon)) + '"></iframe></div>');
+      } else {
+        h.push('<p class="map-offline" id="mapOffline">' + esc(ui('mapOffline')) + '</p>');
+      }
     }
     h.push('<div class="near-box">');
     h.push('<p class="near-place" id="nearPlace">' + esc(fillTemplate(ui('nearFor'), { place: place })) + '</p>');
-    if (near.care) {
-      h.push('<p class="near-line near-bhu" id="nearBhu">' + esc(fillTemplate(ui('nearBhu'), { name: t(near.care.f.name), type: near.care.f.type, km: fmtKm(near.care.km) })) + '</p>');
+    if (city) {
+      var all = areaFacilities(city.id);
+      var bhu = all[0], rhc = all[1], hosp = all[2];
+      h.push('<p class="near-line near-bhu" id="nearBhu">' + esc(fillTemplate(ui('nearBhu'), { name: bhu.name, type: 'BHU', km: fmtKm(bhu.km) })) + '</p>');
+      h.push('<p class="near-hours" id="nearBhuHours">' + esc(ui('hoursBhu')) + '</p>');
+      h.push('<p class="near-line near-rhc" id="nearRhc">' + esc(fillTemplate(ui('nearBhu'), { name: rhc.name, type: 'RHC', km: fmtKm(rhc.km) })) + '</p>');
+      h.push('<p class="near-hours" id="nearRhcHours">' + esc(ui('hoursRhc')) + '</p>');
+      h.push('<p class="near-line near-hosp" id="nearHosp">' + esc(fillTemplate(ui('nearHosp'), { name: hosp.name, km: fmtKm(hosp.km) })) + '</p>');
+      h.push('<p class="near-hours" id="nearHospHours">' + esc(ui('hoursHosp')) + '</p>');
+      h.push('<p class="near-note" id="nearAreaNote">' + esc(ui('nearAreaNote')) + '</p>');
+      h.push('<p class="demo-tag" id="nearDemoTag">' + esc(ui('demoFacility')) + '</p>');
+    } else {
+      h.push('<p class="near-line near-generic" id="nearGeneric">' + esc(ui('nearGeneric')) + '</p>');
     }
-    if (near.hosp) {
-      h.push('<p class="near-line near-hosp" id="nearHosp">' + esc(fillTemplate(ui('nearHosp'), { name: t(near.hosp.f.name), km: fmtKm(near.hosp.km) })) + '</p>');
-    }
-    var farKm = Math.max(near.care ? near.care.km : 0, near.hosp ? near.hosp.km : 0);
-    if (farKm > 80) h.push('<p class="near-line near-far" id="nearFar">' + esc(ui('nearFarNote')) + '</p>');
-    h.push('<p class="demo-tag" id="nearDemoTag">' + esc(ui('demoFacility')) + '</p>');
     h.push('<div class="map-links">' +
       '<a class="map-link" id="mapBhuLink" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/search?query=' + encodeURIComponent('BHU RHC ' + place) + '">' + esc(fillTemplate(ui('mapSearchBhu'), { place: place })) + '</a>' +
       '<a class="map-link alt" id="mapHospLink" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/search?query=' + encodeURIComponent('emergency hospital ' + place) + '">' + esc(fillTemplate(ui('mapSearchHosp'), { place: place })) + '</a>' +
@@ -781,8 +868,17 @@
         var lon = Number(pos && pos.coords && pos.coords.longitude);
         if (!isFinite(lat) || !isFinite(lon)) { state.locStatus = { key: 'locGpsTimeout' }; renderLocation(); return; }
         var near = nearestCity(lat, lon);
-        state.location = { kind: 'gps', lat: lat, lon: lon, cityId: near ? near.id : null };
-        state.locStatus = { key: 'locGpsOk', city: near ? t(near.name) : '' };
+        var nearKm = near ? haversineKm(lat, lon, near.lat, near.lon) : Infinity;
+        if (near && nearKm <= AREA_MAX_KM && areaOfCity(near.id)) {
+          /* GPS near a demo city: use that demo area (shown as "Near <city>") */
+          state.location = { kind: 'gps', lat: lat, lon: lon, cityId: near.id };
+          state.locStatus = { key: 'locGpsOk', city: t(near.name) };
+        } else {
+          /* GPS far from every demo city: map on the real position, generic facility wording, no fake distance */
+          state.location = { kind: 'gps', lat: lat, lon: lon, cityId: null };
+          state.locStatus = { key: 'locGpsFar' };
+        }
+        syncAreaSelect();
         invalidateResult();
         renderLocation();
       }, function (err) {
@@ -796,24 +892,56 @@
     }
   }
 
+  /* Shared by typed city entry and the area dropdown. */
+  function setCityArea(city) {
+    state.location = { kind: 'city', lat: city.lat, lon: city.lon, cityId: city.id };
+    state.locStatus = { key: 'locCityOk', city: t(city.name) };
+    syncAreaSelect();
+    invalidateResult();
+    renderLocation();
+  }
+
   function onCityUpdate() {
     if (state.running) return;
-    var raw = $('cityInput').value;
-    if (!String(raw || '').trim()) {
+    var raw = String($('cityInput').value || '').trim();
+    if (!raw) {
       state.locStatus = { key: 'locEmptyCity' };
       renderLocation();
       return;
     }
     var city = findCity(raw);
     if (!city) {
-      state.locStatus = { key: 'locUnknownCity', list: cityListText() };
+      /* Unknown place: honest fallback with search links and generic wording, never a fake distance. */
+      state.location = { kind: 'unknown', label: raw, lat: null, lon: null, cityId: null };
+      state.locStatus = { key: 'locUnknownCity', place: raw };
+      syncAreaSelect();
+      invalidateResult();
       renderLocation();
       return;
     }
-    state.location = { kind: 'city', lat: city.lat, lon: city.lon, cityId: city.id };
-    state.locStatus = { key: 'locCityOk', city: t(city.name) };
-    invalidateResult();
-    renderLocation();
+    $('cityInput').value = '';
+    setCityArea(city);
+  }
+
+  function onAreaSelect() {
+    if (state.running) return;
+    var sel = $('areaSelect');
+    var id = sel ? sel.value : '';
+    var city = id ? cityById(id) : null;
+    if (!city) {
+      /* Placeholder chosen: clear a typed/picked area back to the neutral state (a GPS location stays). */
+      if (state.location && state.location.kind !== 'gps') {
+        state.location = null;
+        state.locStatus = { key: 'locEmpty' };
+        invalidateResult();
+        renderLocation();
+      } else {
+        syncAreaSelect();
+      }
+      return;
+    }
+    if ($('cityInput')) $('cityInput').value = '';
+    setCityArea(city);
   }
 
   /* ---------- install (PWA) ---------- */
@@ -827,6 +955,7 @@
       '<div class="help-block"><h3>' + ICONS.share + ' ' + esc(ui('installHelpIos')) + '</h3><ol>' +
       '<li>' + esc(ui('installIos1')) + '</li><li>' + esc(ui('installIos2')) + '</li><li>' + esc(ui('installIos3')) + '</li></ol></div>' +
       '<p class="help-note">' + esc(ui('installHelpNote')) + '</p>' +
+      '<p class="help-note">' + esc(ui('installHelpNoteNative')) + '</p>' +
       '<div class="help-actions"><button type="button" class="help-close" id="installHelpClose">' + esc(ui('installHelpClose')) + '</button></div>' +
       '</div>';
   }
@@ -849,10 +978,19 @@
   function triggerInstall() {
     var p = state.installPrompt;
     if (p && typeof p.prompt === 'function') {
-      state.installPrompt = null;
+      state.installPrompt = null;   /* a deferred prompt can only be used once */
       try {
-        p.prompt();
-        if (p.userChoice && p.userChoice.then) { p.userChoice.then(function () {}, function () {}); }
+        var r = p.prompt();
+        /* If Chrome rejects the prompt (expired event, policy, already installed) or reports an outcome
+         * other than accepted / dismissed, never dead-end: open the manual Chrome / iPhone instructions.
+         * A user dismissal is respected silently. Both the legacy userChoice promise and the prompt()
+         * return value are watched because browsers differ in which one they provide. */
+        var onChoice = function (choice) {
+          if (choice && typeof choice === 'object' && choice.outcome && choice.outcome !== 'accepted' && choice.outcome !== 'dismissed') openInstallHelp();
+        };
+        var onReject = function () { openInstallHelp(); };
+        if (p.userChoice && typeof p.userChoice.then === 'function') p.userChoice.then(onChoice, onReject);
+        if (r && typeof r.then === 'function') r.then(onChoice, onReject);
         return;
       } catch (e) { /* fall through to manual instructions */ }
     }
@@ -918,6 +1056,7 @@
     renderChips();
     renderSymptomChips();
     renderRoadmap();
+    renderAreaSelect();
     renderLocation();
     if (state.installHelpOpen) renderInstallHelp();
     if (!state.listening && $('micBtn').hidden) setMicStatus('');
@@ -1065,7 +1204,10 @@
     h.push(secOpen('go', 'secGo', emergency ? 'is-emergency' : ''));
     h.push('<p class="lead-line">' + esc(ui(emergency ? 'goRed' : (risk === 'yellow' ? 'goYellow' : 'goGreen'))) + '</p>');
     if (res.facilities.length) {
-      if (place) h.push('<p class="facility-place" id="facilityPlace">' + esc(fillTemplate(ui('facilityForCity'), { place: place })) + '</p>');
+      if (place) {
+        var placeKey = areaCity(state.location) ? 'facilityForCity' : 'facilityForUnknown';
+        h.push('<p class="facility-place" id="facilityPlace">' + esc(fillTemplate(ui(placeKey), { place: place })) + '</p>');
+      }
       h.push('<div class="facility-list">');
       res.facilities.forEach(function (f) {
         var areaTxt = (place ? place + ' \u00B7 ' : '') + t(f.area);
@@ -1135,7 +1277,17 @@
     return h.join('');
   }
 
+  /* Finalization guarantee: the moment a result is shown, every agent card is re-rendered from that
+   * exact result in its terminal state (Done / Skipped). No Working / Waiting state survives here,
+   * whatever happened to timers, language switches or an earlier animation. */
+  function finalizeTrace(res) {
+    if (!res) return;
+    var steps = buildTrace(res);
+    renderTrace(steps, steps.map(function (s) { return s.status; }));
+  }
+
   function renderResult(res) {
+    finalizeTrace(res);
     var card = $('resultCard');
     card.innerHTML = buildResultHtml(res);
     if (state.lang === 'ur') {
@@ -1153,6 +1305,8 @@
 
   /* ---------- stale-result guard: edits clear the old result ---------- */
   function invalidateResult() {
+    state.runSeq++;                 /* cancels any in-flight pipeline for the old input */
+    if (state.running) setRunBusy(false);
     if (!state.result && !state.input) return;
     state.result = null;
     state.input = null;
@@ -1618,8 +1772,26 @@
     }
   }
 
+  /* Busy state for the Check now / send controls. Always cleared before a result is shown. */
+  function setRunBusy(busy) {
+    state.running = !!busy;
+    var cb = $('checkBtn'), sb = $('sendBtn');
+    if (cb) cb.disabled = !!busy;
+    if (sb) sb.setAttribute('aria-busy', busy ? 'true' : 'false');
+    if ($('checkBtnText')) $('checkBtnText').textContent = busy ? ui('status_running') : ui('checkNow');
+  }
+
+  /* Phase 1 only: while the optional AI intake call is in flight the cards honestly show Working / Waiting
+   * (there is no result yet). This state never survives the arrival of a result: renderResult() finalizes. */
+  function renderPendingTrace(input) {
+    var pendingSteps = buildTrace(analyze(input, llmUnavailable()));
+    renderTrace(pendingSteps, pendingSteps.map(function (s, i) { return i === 0 ? 'running' : 'pending'; }));
+  }
+
   async function runPipeline(animate) {
     var input = state.input;
+    if (!input) return;
+    var runId = ++state.runSeq;
     var traceCard = $('traceCard');
     var resultSection = $('resultSection');
     traceCard.hidden = false;
@@ -1628,58 +1800,46 @@
     if (!animate) {
       var preRes = analyze(input, state.ai);
       state.result = preRes;
-      var preSteps = buildTrace(preRes);
-      renderTrace(preSteps, preSteps.map(function (s) { return s.status; }));
-      renderResult(preRes);
+      renderResult(preRes);          /* finalizes every agent card to Done / Skipped */
       return;
     }
 
-    state.running = true;
-    $('checkBtn').disabled = true;
-    $('checkBtnText').textContent = ui('status_running');
-
-    /* Phase 1: dictionary intake is already computed; ask the optional AI intake now.
-     * callLlm always resolves within the 6 second cap and never rejects. */
-    var pendingSteps = buildTrace(analyze(input, llmUnavailable()));
-    renderTrace(pendingSteps, pendingSteps.map(function (s, i) { return i === 0 ? 'running' : 'pending'; }));
+    setRunBusy(true);
+    renderPendingTrace(input);
     resultSection.hidden = true;
     try { traceCard.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
 
-    var ai = await callLlm(input.text, state.lang);
+    /* The optional AI intake call resolves within its 6 second cap and never rejects; catch anyway. */
+    var ai = llmUnavailable();
+    try { ai = await callLlm(input.text, state.lang); } catch (e) { ai = llmUnavailable(); }
+
+    /* The input was edited, the form reset or a newer run started while waiting: discard this run quietly. */
+    if (runId !== state.runSeq || state.input !== input) {
+      if (runId === state.runSeq) setRunBusy(false);
+      return;
+    }
+
     state.ai = ai;
-
-    /* Phase 2: the existing pipeline, unchanged, on dictionary tags + validated AI tags */
-    var res = analyze(input, state.ai);
-    state.result = res;
-    var steps = buildTrace(res);
-    var statuses = steps.map(function () { return 'pending'; });
-    renderTrace(steps, statuses);
-
-    for (var i = 0; i < steps.length; i++) {
-      statuses[i] = 'running';
-      renderTrace(steps, statuses);
-      await sleep(330);
-      statuses[i] = steps[i].status;
-      renderTrace(steps, statuses);
-      await sleep(90);
-    }
-
-    state.running = false;
-    $('checkBtn').disabled = false;
-    $('checkBtnText').textContent = ui('checkNow');
-
-    if (state.pendingRerender) {
-      state.pendingRerender = false;
-      res = analyze(state.input, state.ai);
+    state.pendingRerender = false;
+    try {
+      var res = analyze(input, state.ai);
       state.result = res;
-      steps = buildTrace(res);
-      renderTrace(steps, steps.map(function (s) { return s.status; }));
+      setRunBusy(false);
+      /* No timer-driven step animation: the result and the terminal agent cards render together,
+       * so no card can ever sit on Working / Waiting once the result banner is visible. */
+      renderResult(res);
+      var card = $('resultCard');
+      try { card.focus({ preventScroll: true }); } catch (e) { card.focus(); }
+      try { resultSection.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+    } catch (e) {
+      /* Last-resort guarantee: never leave the cards in a working state or the buttons disabled. */
+      setRunBusy(false);
+      try {
+        var fb = analyze(input, llmUnavailable());
+        state.result = fb;
+        renderResult(fb);
+      } catch (e2) {}
     }
-
-    renderResult(res);
-    var card = $('resultCard');
-    try { card.focus({ preventScroll: true }); } catch (e) { card.focus(); }
-    try { resultSection.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
   }
 
   function onCheck() {
@@ -1703,7 +1863,8 @@
   }
 
   function resetForm() {
-    if (state.running) return;
+    state.runSeq++;                 /* cancels any in-flight pipeline */
+    if (state.running) setRunBusy(false);
     if (state.listening || voice.starting) stopVoiceListening();
     $('symptomText').value = '';
     clearSendHighlight();
@@ -1745,6 +1906,7 @@
     if (state.input) {
       if (state.running) {
         state.pendingRerender = true;
+        renderPendingTrace(state.input);
       } else {
         var res = analyze(state.input, state.ai);
         state.result = res;
@@ -1890,6 +2052,7 @@
 
     $('gpsBtn').addEventListener('click', onGpsClick);
     $('cityUpdateBtn').addEventListener('click', onCityUpdate);
+    $('areaSelect').addEventListener('change', onAreaSelect);
     $('cityInput').addEventListener('keydown', function (ev) {
       if (ev.key === 'Enter') { ev.preventDefault(); onCityUpdate(); }
     });
@@ -1942,7 +2105,9 @@
     llmUnavailable: llmUnavailable,
     invalidateResult: invalidateResult,
     findCity: findCity,
-    nearestFacilities: nearestFacilities,
+    nearestCity: nearestCity,
+    areaFacilities: areaFacilities,
+    facilitiesForRisk: facilitiesForRisk,
     locationPlace: locationPlace,
     ui: ui,
     t: t

@@ -209,6 +209,14 @@ html[dir="rtl"] .emergency-btn { font-size: 0.88rem; padding: 6px 10px; }
   font-weight: 800; font-size: 0.95rem;
 }
 .btn-update:hover { background: var(--teal-tint); }
+.area-row { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+.area-label { font-size: 0.84rem; font-weight: 800; color: var(--teal-dark); }
+#areaSelect {
+  width: 100%; min-height: var(--tap); padding: 8px 12px;
+  border: 2px solid #b6c2ba; border-radius: var(--radius); background: #fff;
+  color: var(--ink); font-size: 1rem; font-family: inherit;
+}
+#areaSelect:focus-visible { outline-offset: 0; border-color: var(--teal); }
 .loc-status { min-height: 1.2em; font-size: 0.86rem; color: var(--muted); margin-top: 8px; }
 .loc-status.is-ok { color: var(--teal-dark); font-weight: 600; }
 .loc-status.is-error { color: var(--red-dark); font-weight: 700; }
@@ -225,6 +233,9 @@ html[dir="rtl"] .emergency-btn { font-size: 0.88rem; padding: 6px 10px; }
 .near-box { margin-top: 10px; display: flex; flex-direction: column; gap: 5px; }
 .near-place { font-size: 0.84rem; font-weight: 800; color: var(--teal-dark); }
 .near-line { font-size: 0.86rem; line-height: 1.4; color: #2f3f37; }
+.near-hours { font-size: 0.8rem; line-height: 1.35; color: var(--muted); }
+.near-note { font-size: 0.8rem; line-height: 1.38; color: var(--muted); }
+.near-line.near-generic { font-weight: 700; color: var(--ink); }
 .map-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .map-link {
   display: inline-flex; align-items: center; min-height: 44px; padding: 8px 12px;
@@ -603,6 +614,17 @@ textarea#symptomText:focus-visible { outline-offset: 0; border-color: var(--teal
   .hero-tile strong { font-size: 0.72rem; }
   .hero-tile > span { font-size: 0.66rem; }
 }
+
+/* Agent cards: cosmetic staggered entrance after the trace is rendered in its final (Done / Skipped) state.
+   Pure CSS: it never holds a card in Working / Waiting and is disabled under prefers-reduced-motion. */
+@keyframes stepIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.trace-step { animation: stepIn 0.28s ease both; }
+.trace-step:nth-child(1) { animation-delay: 0.02s; }
+.trace-step:nth-child(2) { animation-delay: 0.06s; }
+.trace-step:nth-child(3) { animation-delay: 0.10s; }
+.trace-step:nth-child(4) { animation-delay: 0.14s; }
+.trace-step:nth-child(5) { animation-delay: 0.18s; }
+.trace-step:nth-child(6) { animation-delay: 0.22s; }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

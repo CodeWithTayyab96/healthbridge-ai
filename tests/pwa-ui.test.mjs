@@ -201,7 +201,7 @@ async function main() {
     {
       const r = await fetch(ORIGIN + '/sw.js');
       const txt = await r.text();
-      const pass = r.status === 200 && /javascript/.test(r.headers.get('content-type')) && txt.includes('hb-shell-v2') && txt.includes("index.html") && txt.includes("styles.css") && txt.includes("data.js") && txt.includes("app.js") && txt.includes("manifest.json") && txt.includes("icon-192.png") && txt.includes("/api/") && /caches\.keys\(\)/.test(txt) && /caches\.delete\(/.test(txt) && /skipWaiting/.test(txt);
+      const pass = r.status === 200 && /javascript/.test(r.headers.get('content-type')) && txt.includes('hb-shell-v3') && txt.includes("index.html") && txt.includes("styles.css") && txt.includes("data.js") && txt.includes("app.js") && txt.includes("manifest.json") && txt.includes("icon-192.png") && txt.includes("/api/") && /caches\.keys\(\)/.test(txt) && /caches\.delete\(/.test(txt) && /skipWaiting/.test(txt);
       record('Service worker served; caches app shell, skips /api, cleans old caches on activate', pass, `status=${r.status}; bytes=${txt.length}`);
     }
     // ---------- P3: registration, cache contents ----------
@@ -212,14 +212,14 @@ async function main() {
         if (!('serviceWorker' in navigator)) return { supported: false };
         const reg = await navigator.serviceWorker.ready;
         const keys = await caches.keys();
-        const cache = await caches.open('hb-shell-v2');
+        const cache = await caches.open('hb-shell-v3');
         const cacheKeys = (await cache.keys()).map(r => new URL(r.url).pathname);
         const apiCached = (await cache.match('/api/llm')) ? true : (await cache.match(location.origin + '/api/llm')) ? true : false;
         return { supported: true, scope: reg.scope, active: !!reg.active, controller: !!navigator.serviceWorker.controller, keys, cacheKeys, apiCached };
       })()`);
       const need = ['/index.html', '/styles.css', '/data.js', '/app.js', '/manifest.json', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png'];
       const allCached = need.every(n => sw.cacheKeys.includes(n));
-      const pass = head.manifest === '/manifest.json' && head.theme === '#005c55' && sw.supported && sw.active && sw.controller && sw.keys.includes('hb-shell-v2') && allCached && !sw.apiCached;
+      const pass = head.manifest === '/manifest.json' && head.theme === '#005c55' && sw.supported && sw.active && sw.controller && sw.keys.includes('hb-shell-v3') && allCached && !sw.apiCached;
       record('SW registers and precaches the app shell; /api/llm is never in the cache', pass, JSON.stringify(sw).slice(0, 500) + ` head=${JSON.stringify(head)}`);
     }
     // ---------- P4: old cache cleanup on activate ----------
@@ -233,7 +233,7 @@ async function main() {
       await ev(`(async () => { const reg = await navigator.serviceWorker.ready; await reg.update(); return true; })()`);
       await waitFor(`caches.keys().then(k => !k.includes('hb-shell-old-test'))`, 12000);
       const r = { before: r0, after: await ev(`caches.keys()`) };
-      const pass = r.before.includes('hb-shell-old-test') && !r.after.includes('hb-shell-old-test') && r.after.includes('hb-shell-v2');
+      const pass = r.before.includes('hb-shell-old-test') && !r.after.includes('hb-shell-old-test') && r.after.includes('hb-shell-v3');
       record('Old cache versions are deleted when the service worker activates', pass, JSON.stringify(r));
       await cdp.send('Page.reload');
       await waitFor(`document.readyState === 'complete' && !!window.HB_APP`);
@@ -283,29 +283,31 @@ async function main() {
       record('Install button uses beforeinstallprompt when available, then falls back to manual help on the next tap', pass, JSON.stringify(r));
     }
 
-    // ---------- P10 + P11: city update changes map, facility text, links ----------
+    // ---------- P10 + P11: area update changes map, facility text, links; unknown place = honest fallback ----------
     {
       const r = await ev(`(async function(){
         const inp = document.getElementById('cityInput'); inp.value = 'Larkana'; document.getElementById('cityUpdateBtn').click();
         await new Promise(r => setTimeout(r, 200));
-        const lark = { st: document.getElementById('locStatus').innerText, frame: document.getElementById('mapFrame') ? document.getElementById('mapFrame').src : null, place: document.getElementById('nearPlace').innerText, bhu: document.getElementById('nearBhu').innerText, hosp: document.getElementById('nearHosp').innerText, demo: document.getElementById('nearDemoTag').innerText, bhuLink: document.getElementById('mapBhuLink').href, hospLink: document.getElementById('mapHospLink').href, iframes: document.querySelectorAll('iframe').length };
+        const lark = { st: document.getElementById('locStatus').innerText, frame: document.getElementById('mapFrame') ? document.getElementById('mapFrame').src : null, place: document.getElementById('nearPlace').innerText, bhu: document.getElementById('nearBhu').innerText, rhc: document.getElementById('nearRhc').innerText, hosp: document.getElementById('nearHosp').innerText, hours: document.getElementById('nearBhuHours').innerText, demo: document.getElementById('nearDemoTag').innerText, bhuLink: document.getElementById('mapBhuLink').href, hospLink: document.getElementById('mapHospLink').href, iframes: document.querySelectorAll('iframe').length, sel: document.getElementById('areaSelect').value };
         inp.value = 'faisalabad'; document.getElementById('cityUpdateBtn').click();
         await new Promise(r => setTimeout(r, 200));
-        const fsd = { frame: document.getElementById('mapFrame').src, place: document.getElementById('nearPlace').innerText };
+        const fsd = { frame: document.getElementById('mapFrame').src, place: document.getElementById('nearPlace').innerText, bhu: document.getElementById('nearBhu').innerText, hosp: document.getElementById('nearHosp').innerText, sel: document.getElementById('areaSelect').value };
         inp.value = 'Atlantis'; document.getElementById('cityUpdateBtn').click();
         await new Promise(r => setTimeout(r, 200));
-        const unk = { st: document.getElementById('locStatus').innerText, frame: document.getElementById('mapFrame').src, place: document.getElementById('nearPlace').innerText };
+        const unk = { st: document.getElementById('locStatus').innerText, stCls: document.getElementById('locStatus').className, hasFrame: !!document.getElementById('mapFrame'), iframes: document.querySelectorAll('iframe').length, place: document.getElementById('nearPlace').innerText, generic: document.getElementById('nearGeneric') ? document.getElementById('nearGeneric').innerText : '', hasBhu: !!document.getElementById('nearBhu'), bhuLink: document.getElementById('mapBhuLink').href, hospLink: document.getElementById('mapHospLink').href, demo: !!document.getElementById('nearDemoTag'), sel: document.getElementById('areaSelect').value, loc: HB_APP.state.location };
         inp.value = '   '; document.getElementById('cityUpdateBtn').click();
         await new Promise(r => setTimeout(r, 150));
         const empty = document.getElementById('locStatus').innerText;
         return { lark, fsd, unk, empty };
       })()`);
       const l = r.lark;
-      const larkOk = l.st.includes('Larkana') && l.frame && l.frame.includes('openstreetmap.org/export/embed') && l.frame.includes('marker=27.55900,68.21200') && l.iframes === 1 && l.place.includes('Larkana') && /BHU|RHC/.test(l.bhu) && /km/.test(l.bhu) && /THQ|DHQ/.test(l.hosp) && /km/.test(l.hosp) && /Demo facility data/i.test(l.demo) && l.bhuLink.includes('Larkana') && l.hospLink.includes('Larkana');
-      const fsdOk = r.fsd.frame !== l.frame && r.fsd.frame.includes('marker=31.41870,73.07910') && r.fsd.place.includes('Faisalabad');
-      const unkOk = r.unk.st.includes('Atlantis') === false && r.unk.st.includes('Larkana') && r.unk.frame === r.fsd.frame && r.unk.place.includes('Faisalabad');
+      const larkOk = l.st.includes('Larkana') && l.frame && l.frame.includes('openstreetmap.org/export/embed') && l.frame.includes('marker=27.55900,68.21200') && l.iframes === 1 && l.place.includes('Larkana') && /BHU/.test(l.bhu) && /km/.test(l.bhu) && /RHC/.test(l.rhc) && /km/.test(l.rhc) && /THQ/.test(l.hosp) && /km/.test(l.hosp) && /Demo hours/.test(l.hours) && /Demo facility data/i.test(l.demo) && l.bhuLink.includes('Larkana') && l.hospLink.includes('Larkana') && l.sel === 'larkana';
+      const fsdOk = r.fsd.frame !== l.frame && r.fsd.frame.includes('marker=31.41870,73.07910') && r.fsd.place.includes('Faisalabad') && r.fsd.bhu.includes('Faisalabad') && r.fsd.hosp.includes('DHQ') && r.fsd.sel === 'faisalabad';
+      const km = (t) => { const m = /approx\.?\s*([0-9.]+)\s*km|([0-9.]+)\s*km/i.exec(t); return m ? parseFloat(m[1] || m[2]) : NaN; };
+      const localKm = [km(l.bhu), km(l.rhc), km(l.hosp), km(r.fsd.bhu), km(r.fsd.hosp)];
+      const unkOk = r.unk.st.includes('Atlantis') && r.unk.stCls.includes('is-error') && r.unk.hasFrame === false && r.unk.iframes === 0 && r.unk.place.includes('Atlantis') && /Nearest BHU \/ RHC/.test(r.unk.generic) && r.unk.hasBhu === false && r.unk.bhuLink.toLowerCase().includes('atlantis') && r.unk.hospLink.toLowerCase().includes('atlantis') && r.unk.demo === false && r.unk.sel === '' && r.unk.loc.kind === 'unknown';
       const emptyOk = r.empty.length > 5 && r.empty.includes('Update');
-      record('City update: Larkana recentres map + names place, nearest facility text with type & approx km, demo label, search links; Faisalabad changes it; unknown city shows localized list; empty shows message', larkOk && fsdOk && unkOk && emptyOk, JSON.stringify(r).slice(0, 900));
+      record('Area update: Larkana recentres map + names place, local demo BHU/RHC/THQ with small approx km + demo hours + demo label + search links; Faisalabad switches to its own DHQ facility; unknown place = generic nearest BHU/RHC wording + search links, no map, no fake distance; empty shows message', larkOk && fsdOk && localKm.every(v => isFinite(v) && v > 0 && v < 15) && unkOk && emptyOk, JSON.stringify(r).slice(0, 1100));
     }
     // ---------- P12: GPS success (stubbed geolocation) ----------
     {

@@ -2,6 +2,7 @@
   "name": "HealthBridge AI",
   "short_name": "HealthBridge",
   "description": "Safe triage, guidance and referral for rural Pakistan: six agents, offline dictionary fallback, Urdu, Roman Urdu and English.",
+  "id": "/index.html",
   "start_url": "/index.html",
   "scope": "/",
   "display": "standalone",

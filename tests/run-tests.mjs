@@ -383,7 +383,7 @@ async function main() {
         if (Array.isArray(o)) { o.forEach((v, i) => walk(v, path + '[' + i + ']')); return; }
         if (typeof o === 'object') { Object.keys(o).forEach(k => walk(o[k], path + '.' + k)); }
       }
-      walk(D.GUIDELINES, 'GUIDELINES'); walk(D.CONTENT, 'CONTENT'); walk(D.UI, 'UI'); walk(D.FACILITIES, 'FACILITIES'); walk(D.EXAMPLES, 'EXAMPLES'); walk(D.RED_RULES, 'RED_RULES'); walk(D.TAG_LABELS, 'TAG_LABELS');
+      walk(D.GUIDELINES, 'GUIDELINES'); walk(D.CONTENT, 'CONTENT'); walk(D.UI, 'UI'); walk(D.AREAS, 'AREAS'); walk(D.EXAMPLES, 'EXAMPLES'); walk(D.RED_RULES, 'RED_RULES'); walk(D.TAG_LABELS, 'TAG_LABELS');
       return strings;
     })()`);
     await ev(`T.reset()`);

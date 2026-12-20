@@ -6,7 +6,7 @@
  * Strategy: network-first (so a new deploy shows immediately), falling back to the cache offline.
  * Old caches are deleted on activate when CACHE_NAME changes.
  */
-var CACHE_NAME = 'hb-shell-v2';
+var CACHE_NAME = 'hb-shell-v3';
 var SHELL = [
   '/index.html',
   '/styles.css',

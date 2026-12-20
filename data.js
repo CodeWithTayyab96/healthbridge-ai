@@ -436,36 +436,11 @@
 })();
 
 /* ------------------------------------------------------------------
- * 4. Demo facility list (Jaranwala / Faisalabad area). Generic entries only.
- *    No precise distances, travel times, phone numbers or opening hours.
+ * 4. Demo city coordinates. Per-area demo facilities (BHU, RHC, THQ/DHQ) live in DATA.AREAS below.
  * ------------------------------------------------------------------ */
 (function () {
   'use strict';
   var DATA = window.HB_DATA;
-
-  /* lat/lon are approximate demo coordinates used only to show rough straight-line distances beside the map. */
-  DATA.FACILITIES = [
-    {
-      id: 'bhu', type: 'BHU', lat: 31.3360, lon: 73.4210,
-      name: { en: 'BHU (Basic Health Unit)', rm: 'BHU (Basic Health Unit)', ur: 'BHU (بنیادی مرکز صحت)' },
-      area: { en: 'Nearest Basic Health Unit in the Jaranwala area', rm: 'Jaranwala ilaqe ka qareebi Basic Health Unit', ur: 'جرانوالہ علاقے کا قریبی بنیادی مرکز صحت' }
-    },
-    {
-      id: 'rhc', type: 'RHC', lat: 31.3420, lon: 73.4260,
-      name: { en: 'RHC (Rural Health Centre)', rm: 'RHC (Rural Health Centre)', ur: 'RHC (دیہی مرکز صحت)' },
-      area: { en: 'Nearest Rural Health Centre in the Jaranwala area', rm: 'Jaranwala ilaqe ka qareebi Rural Health Centre', ur: 'جرانوالہ علاقے کا قریبی دیہی مرکز صحت' }
-    },
-    {
-      id: 'thq', type: 'THQ', lat: 31.3349, lon: 73.4194,
-      name: { en: 'THQ Hospital Jaranwala', rm: 'THQ Hospital Jaranwala', ur: 'THQ ہسپتال جرانوالہ' },
-      area: { en: 'Tehsil Headquarters Hospital, Jaranwala', rm: 'Tehsil Headquarters Hospital, Jaranwala', ur: 'تحصیل ہیڈ کوارٹر ہسپتال، جرانوالہ' }
-    },
-    {
-      id: 'dhq', type: 'DHQ', lat: 31.4180, lon: 73.0790,
-      name: { en: 'DHQ Hospital Faisalabad', rm: 'DHQ Hospital Faisalabad', ur: 'DHQ ہسپتال فیصل آباد' },
-      area: { en: 'District Headquarters Hospital, Faisalabad', rm: 'District Headquarters Hospital, Faisalabad', ur: 'ضلعی ہیڈ کوارٹر ہسپتال، فیصل آباد' }
-    }
-  ];
 
   /* Demo city coordinates (approximate city centres, for centring the map only). */
   DATA.CITIES = [
@@ -1112,6 +1087,118 @@
       en: 'Your health details stay on this device and are not shared. Voice uses the browser\'s speech recognition, which may send audio to the browser vendor\'s service.',
       rm: 'Aap ki sehat ki maloomat isi device par rehti hai aur kisi ke sath share nahi hoti. Voice browser ki speech recognition use karti hai, jo audio browser banane wale ki service par bhej sakti hai.',
       ur: 'آپ کی صحت کی معلومات اسی ڈیوائس پر رہتی ہے اور کسی کے ساتھ شیئر نہیں ہوتیں۔ وائس براؤزر کی اسپیچ ریکگنیشن استعمال کرتی ہے، جو آڈیو براؤزر کمپنی کی سروس پر بھیج سکتی ہے۔'
+    }
+  };
+  Object.keys(add).forEach(function (k) { U[k] = add[k]; });
+})();
+
+/* Area selector demo data (English, Roman Urdu, Urdu)
+ * Per-area DEMO facilities: every name, distance and opening hour below is a placeholder for demonstration,
+ * not a real facility record. Distances are small on purpose (approx. km from the city centre).
+ */
+(function () {
+  'use strict';
+  var DATA = window.HB_DATA;
+  var U = DATA.UI;
+
+  /* One demo area entry per city in DATA.CITIES. bhuKm / rhcKm / hospKm are demo estimates from the city centre. */
+  DATA.AREAS = {
+    faisalabad: { bhuKm: 3.5, rhcKm: 9, hospType: 'DHQ', hospKm: 2.5 },
+    jaranwala: { bhuKm: 2.5, rhcKm: 7, hospType: 'THQ', hospKm: 1.5 },
+    lahore: { bhuKm: 4, rhcKm: 11, hospType: 'DHQ', hospKm: 3 },
+    karachi: { bhuKm: 3, rhcKm: 8.5, hospType: 'DHQ', hospKm: 2 },
+    islamabad: { bhuKm: 3.5, rhcKm: 10, hospType: 'DHQ', hospKm: 3 },
+    rawalpindi: { bhuKm: 3, rhcKm: 9, hospType: 'DHQ', hospKm: 2.5 },
+    multan: { bhuKm: 3, rhcKm: 8, hospType: 'DHQ', hospKm: 2.5 },
+    larkana: { bhuKm: 2.5, rhcKm: 6.5, hospType: 'THQ', hospKm: 2 },
+    sukkur: { bhuKm: 2.5, rhcKm: 7, hospType: 'THQ', hospKm: 2 },
+    hyderabad: { bhuKm: 3, rhcKm: 8, hospType: 'DHQ', hospKm: 2.5 },
+    peshawar: { bhuKm: 3.5, rhcKm: 9, hospType: 'DHQ', hospKm: 3 },
+    quetta: { bhuKm: 3.5, rhcKm: 10, hospType: 'DHQ', hospKm: 3 },
+    gujranwala: { bhuKm: 3, rhcKm: 8.5, hospType: 'DHQ', hospKm: 2.5 },
+    sialkot: { bhuKm: 3, rhcKm: 8, hospType: 'DHQ', hospKm: 2.5 },
+    bahawalpur: { bhuKm: 3, rhcKm: 9, hospType: 'DHQ', hospKm: 2.5 },
+    sargodha: { bhuKm: 3, rhcKm: 8, hospType: 'DHQ', hospKm: 2.5 },
+    sahiwal: { bhuKm: 3, rhcKm: 8, hospType: 'DHQ', hospKm: 2.5 },
+    okara: { bhuKm: 2.5, rhcKm: 7, hospType: 'THQ', hospKm: 2 },
+    sheikhupura: { bhuKm: 2.5, rhcKm: 7.5, hospType: 'THQ', hospKm: 2 },
+    tobateksingh: { bhuKm: 2.5, rhcKm: 7, hospType: 'THQ', hospKm: 2 }
+  };
+
+  var add = {
+    locDesc: {
+      en: 'Detect GPS, type a city, or pick a demo area to centre the map. Each demo area has sample BHU, RHC and hospital entries (placeholder names). Your location stays on this device and is used only for this session.',
+      rm: 'GPS detect karein, shehar likhein ya demo ilaqa chunein taake naqsha us area par ho. Har demo ilaqe mein BHU, RHC aur hospital ke namoona entries hain (naam sirf placeholders hain). Aap ki location isi device par rehti hai aur sirf isi session ke liye hai.',
+      ur: 'GPS تلاش کریں، شہر لکھیں یا ڈیمو علاقہ منتخب کریں تاکہ نقشہ اسی علاقے پر ہو۔ ہر ڈیمو علاقے میں BHU، RHC اور ہسپتال کے نمونہ اندراجات ہیں (نام صرف نمونے ہیں)۔ آپ کی لوکیشن اسی ڈیوائس پر رہتی ہے اور صرف اسی سیشن کے لیے ہے۔'
+    },
+    locEmpty: {
+      en: 'No area selected yet. Tap Detect GPS, pick a demo area from the list, or type a city and tap Update to see the map and the demo facility notes.',
+      rm: 'Abhi koi ilaqa select nahi hua. GPS detect karein, list se demo ilaqa chunein, ya shehar likh kar Update dabayein taake naqsha aur demo facility notes nazar aayein.',
+      ur: 'ابھی کوئی علاقہ منتخب نہیں۔ GPS تلاش کریں، فہرست سے ڈیمو علاقہ منتخب کریں، یا شہر لکھ کر اپ ڈیٹ دبائیں تاکہ نقشہ اور ڈیمو سہولت نوٹس نظر آئیں۔'
+    },
+    areaPickLabel: { en: 'Or pick a demo area', rm: 'Ya demo ilaqa chunein', ur: 'یا ڈیمو علاقہ منتخب کریں' },
+    areaPickPlaceholder: { en: 'Select an area (demo list)', rm: 'Ilaqa chunein (demo list)', ur: 'علاقہ منتخب کریں (ڈیمو فہرست)' },
+    areaPickNone: { en: 'No area selected', rm: 'Koi ilaqa select nahi', ur: 'کوئی علاقہ منتخب نہیں' },
+    areaNameBhu: { en: 'Demo BHU, {city} (sample)', rm: 'Demo BHU, {city} (namoona)', ur: 'ڈیمو BHU، {city} (نمونہ)' },
+    areaNameRhc: { en: 'Demo RHC, {city} (sample)', rm: 'Demo RHC, {city} (namoona)', ur: 'ڈیمو RHC، {city} (نمونہ)' },
+    areaNameThq: { en: 'Demo THQ Hospital, {city} (sample)', rm: 'Demo THQ Hospital, {city} (namoona)', ur: 'ڈیمو THQ ہسپتال، {city} (نمونہ)' },
+    areaNameDhq: { en: 'Demo DHQ Hospital, {city} (sample)', rm: 'Demo DHQ Hospital, {city} (namoona)', ur: 'ڈیمو DHQ ہسپتال، {city} (نمونہ)' },
+    hoursBhu: { en: 'Demo hours: 8:00 am to 2:00 pm (sample only)', rm: 'Demo hours: subah 8 se dopehar 2 baje tak (sirf namoona)', ur: 'ڈیمو اوقات: صبح 8 سے دوپہر 2 بجے تک (صرف نمونہ)' },
+    hoursRhc: { en: 'Demo hours: 8:00 am to 2:00 pm (sample only)', rm: 'Demo hours: subah 8 se dopehar 2 baje tak (sirf namoona)', ur: 'ڈیمو اوقات: صبح 8 سے دوپہر 2 بجے تک (صرف نمونہ)' },
+    hoursHosp: { en: 'Demo hours: open 24 hours (sample only)', rm: 'Demo hours: 24 ghante khula (sirf namoona)', ur: 'ڈیمو اوقات: چوبیس گھنٹے کھلا (صرف نمونہ)' },
+    areaFacilitySub: {
+      en: 'Approx. {km} km from {city} centre (demo estimate)',
+      rm: 'Taqreeban {city} centre se {km} km (demo andaza)',
+      ur: 'تقریباً {city} کے مرکز سے {km} کلومیٹر (ڈیمو تخمینہ)'
+    },
+    nearBhu: {
+      en: 'Nearest {type} (demo): {name} — approx. {km} km from the city centre',
+      rm: 'Qareebi {type} (demo): {name} — city centre se taqreeban {km} km',
+      ur: 'قریبی {type} (ڈیمو): {name} — شہر کے مرکز سے تقریباً {km} کلومیٹر'
+    },
+    nearHosp: {
+      en: 'Nearest emergency hospital (demo): {name} — approx. {km} km from the city centre',
+      rm: 'Qareebi emergency hospital (demo): {name} — city centre se taqreeban {km} km',
+      ur: 'قریبی ایمرجنسی ہسپتال (ڈیمو): {name} — شہر کے مرکز سے تقریباً {km} کلومیٹر'
+    },
+    nearAreaNote: {
+      en: 'Demo distances are rough straight-line estimates from the city centre, not travel distances or a real facility list.',
+      rm: 'Demo distances city centre se andaze ka seedha faasla hain, safar ka faasla ya asli facility list nahi.',
+      ur: 'ڈیمو فاصلے شہر کے مرکز سے اندازے کا سیدھا فاصلہ ہیں، سفر کا فاصلہ یا اصل سہولت فہرست نہیں۔'
+    },
+    nearGeneric: {
+      en: 'No demo facility data for this place. Nearest BHU / RHC or emergency hospital: ask locally, or use the search links below (results are not verified).',
+      rm: 'Is jagah ke liye demo facility data nahi hai. Qareebi BHU / RHC ya emergency hospital: mahalay se poochein, ya neeche diye search links istemal karein (nateeje verify nahi hain).',
+      ur: 'اس جگہ کے لیے ڈیمو سہولت ڈیٹا نہیں ہے۔ قریبی BHU / RHC یا ایمرجنسی ہسپتال: مقامی طور پر پوچھیں، یا نیچے دیے تلاش کے لنک استعمال کریں (نتائج کی تصدیق نہیں ہوتی)۔'
+    },
+    nearFor: {
+      en: 'Area shown: {place}',
+      rm: 'Ilaqa: {place}',
+      ur: 'علاقہ: {place}'
+    },
+    locUnknownCity: {
+      en: 'No demo area matches "{place}". The search links below look for BHU / RHC and emergency hospitals near "{place}" (results are not verified). Pick a demo area from the list, or type another city and tap Update.',
+      rm: '"{place}" kisi demo ilaqe se match nahi karta. Neeche diye search links "{place}" ke qareeb BHU / RHC aur emergency hospital dhoondte hain (nateeje verify nahi hain). List se demo ilaqa chunein, ya doosra shehar likh kar Update dabayein.',
+      ur: '"{place}" کسی ڈیمو علاقے سے مماثل نہیں۔ نیچے دیے تلاش کے لنک "{place}" کے قریب BHU / RHC اور ایمرجنسی ہسپتال ڈھونڈتے ہیں (نتائج کی تصدیق نہیں ہوتی)۔ فہرست سے ڈیمو علاقہ منتخب کریں، یا دوسرا شہر لکھ کر اپ ڈیٹ دبائیں۔'
+    },
+    locGpsFar: {
+      en: 'Location detected, but it is not near any demo area. The map is centred on your position; for nearby care ask locally or use the search links below (results are not verified).',
+      rm: 'Location mil gayi, lekin ye kisi demo ilaqe ke qareeb nahi hai. Naqsha aap ki jagah par markaz hai; qareebi ilaaj ke liye mahalay se poochein ya neeche diye search links istemal karein (nateeje verify nahi hain).',
+      ur: 'لوکیشن مل گئی، لیکن یہ کسی ڈیمو علاقے کے قریب نہیں۔ نقشہ آپ کی جگہ پر مرکوز ہے؛ قریبی علاج کے لیے مقامی طور پر پوچھیں یا نیچے دیے تلاش کے لنک استعمال کریں (نتائج کی تصدیق نہیں ہوتی)۔'
+    },
+    genericBhuName: { en: 'BHU (nearest Basic Health Unit)', rm: 'BHU (qareebi Basic Health Unit)', ur: 'BHU (قریبی بنیادی مرکز صحت)' },
+    genericRhcName: { en: 'RHC (nearest Rural Health Centre)', rm: 'RHC (qareebi Rural Health Centre)', ur: 'RHC (قریبی دیہی مرکز صحت)' },
+    genericHospName: { en: 'THQ or DHQ hospital (nearest)', rm: 'THQ ya DHQ hospital (qareebi)', ur: 'THQ یا DHQ ہسپتال (قریبی)' },
+    genericFacilityNote: {
+      en: 'Ask locally for the nearest facility, or pick a demo area in Step 1 for demo facility names and distances.',
+      rm: 'Qareebi facility ka pata mahalay se poochein, ya Step 1 mein demo ilaqa chunein taake demo facility naam aur distance milein.',
+      ur: 'قریبی سہولت کا پتہ مقامی طور پر پوچھیں، یا مرحلہ 1 میں ڈیمو علاقہ منتخب کریں تاکہ ڈیمو سہولت کے نام اور فاصلے ملیں۔'
+    },
+    facilityForUnknown: { en: 'Nearest facilities for {place} (no demo data for this place — ask locally)', rm: '{place} ke liye qareebi facilities (is jagah ka demo data nahi — mahalay se poochein)', ur: '{place} کے لیے قریبی سہولتیں (اس جگہ کا ڈیمو ڈیٹا نہیں — مقامی طور پر پوچھیں)' },
+    installHelpNoteNative: {
+      en: 'If tapping Install did not open Chrome\'s own install dialog, use the Chrome menu steps above. If Chrome shows "Open app", the app is already installed.',
+      rm: 'Agar Install dabane par Chrome ka apna install dialog na khule to oopar diye Chrome menu wale steps istemal karein. Agar Chrome "Open app" dikhaye to app pehle se install hai.',
+      ur: 'اگر Install دبانے پر Chrome کا اپنا انسٹال ڈائیلاگ نہ کھلے تو اوپر دیے Chrome مینو والے مراحل استعمال کریں۔ اگر Chrome "Open app" دکھائے تو ایپ پہلے سے انسٹال ہے۔'
     }
   };
   Object.keys(add).forEach(function (k) { U[k] = add[k]; });
