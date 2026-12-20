@@ -1,12 +1,13 @@
 /* HealthBridge AI - service worker (app shell only)
  *
  * Caches the static app shell so the app opens offline after the first load.
- * Never caches /api/* (the LLM endpoint) or anything that could carry symptom data:
- * only static GET requests for the shell files below are ever stored.
+ * Never caches /api/* (LLM or facility lookup), Overpass/Google/OSM map responses or anything
+ * that could carry coordinates or symptom data: only static GET requests for the shell files
+ * below are ever stored, and cross-origin requests are ignored entirely.
  * Strategy: network-first (so a new deploy shows immediately), falling back to the cache offline.
  * Old caches are deleted on activate when CACHE_NAME changes.
  */
-var CACHE_NAME = 'hb-shell-v4';
+var CACHE_NAME = 'hb-shell-v5';
 var SHELL = [
   '/index.html',
   '/styles.css',

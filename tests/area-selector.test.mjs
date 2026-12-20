@@ -26,6 +26,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=u
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://localhost');
   if (u.pathname === '/api/llm') { res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.end(JSON.stringify({ configured: false })); return; }
+  if (u.pathname === '/api/facilities') { res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.end(JSON.stringify({ available: false, reason: 'test_stub' })); return; }
   const rel = decodeURIComponent(u.pathname);
   const file = path.join(PROJECT, rel === '/' ? 'index.html' : rel.replace(/^\/+/, ''));
   if (!file.startsWith(PROJECT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.statusCode = 404; res.end('not found'); return; }
@@ -168,7 +169,7 @@ async function main() {
         const id = sel.options[i].value;
         const label = sel.options[i].innerText;
         T.area(id);
-        await T.wait(15);
+        for (let w = 0; w < 40; w++) { await T.wait(15); if (document.querySelector('#nearBhu, #realFacilityList, #nearGeneric')) break; }
         const n = T.near();
         out.push({ id, label, sel: n.sel, place: n.place, bhu: n.bhu, rhc: n.rhc, hosp: n.hosp, hours: n.hours, demo: n.demo, far: n.far, generic: n.generic, frame: !!n.frame, link: n.bhuLink, kind: n.loc && n.loc.kind, cityId: n.loc && n.loc.cityId, note: n.note });
       }

@@ -15,8 +15,12 @@ const internals = handler._internals;
 const UPSTREAM_HOST = ['api', 'groq', 'com'].join('.');
 const UPSTREAM_PATH = '/openai/v1/chat/completions';
 const UPSTREAM_URL = 'https://' + UPSTREAM_HOST + UPSTREAM_PATH;
+const EXP_UPSTREAM_HOST = ['api', 'experientiallabs', 'ai'].join('.');
+const EXP_UPSTREAM_URL = 'https://' + EXP_UPSTREAM_HOST + '/v1/chat/completions';
 const FAKE_KEY = 'unit' + '-test-' + 'not-a-real-key-' + Date.now();
 const KEY_PREFIX = 'g' + 'sk_';
+const FAKE_EXP_KEY = 'unit' + '-test-' + 'exp-not-a-real-key-' + Date.now();
+const EXP_KEY_PREFIX = 'ex' + 'p_';
 
 let passed = 0, failed = 0;
 const failures = [];
@@ -76,9 +80,11 @@ function modelReply(content, status = 200) {
     json: async () => ({ choices: [{ message: { content: typeof content === 'string' ? content : JSON.stringify(content) } }] })
   };
 }
-function setKey(on) {
+function setKey(on, opts = {}) {
   if (on) process.env.GROQ_API_KEY = FAKE_KEY; else delete process.env.GROQ_API_KEY;
   delete process.env.LLM_MODEL;
+  if (opts.exp) process.env.EXPLABS_API_KEY = FAKE_EXP_KEY; else delete process.env.EXPLABS_API_KEY;
+  delete process.env.EXPLABS_MODEL;
 }
 
 // Silence check: nothing in the endpoint should log symptom text or the key.
@@ -116,23 +122,36 @@ async function main() {
     assert(tags.length === 32, 'expected 32 tags, got ' + tags.length);
   });
 
-  await test('GET without key -> 200 {"configured": false} only', async () => {
+  await test('GET without key -> 200 {"configured": false} plus provider booleans only', async () => {
     setKey(false);
     internals.rateBuckets.clear();
     const r = await call({ method: 'GET', headers: { host: HOST } });
     eq(r.status, 200);
-    eq(r.json, { configured: false });
+    eq(r.json, { configured: false, providers: { groq: false, experiential: false } });
     assert(r.headers['cache-control'] === 'no-store', 'cache-control');
     assert(/application\/json/.test(r.headers['content-type']), 'content-type');
   });
 
-  await test('GET with key -> 200 {"configured": true} only, key never echoed', async () => {
+  await test('GET with key -> 200 {"configured": true} + provider availability booleans only, key never echoed', async () => {
     setKey(true);
     const r = await call({ method: 'GET', headers: { host: HOST } });
     eq(r.status, 200);
-    eq(r.json, { configured: true });
-    eq(Object.keys(r.json), ['configured']);
+    eq(r.json, { configured: true, providers: { groq: true, experiential: false } });
+    eq(Object.keys(r.json), ['configured', 'providers']);
     assert(!r.body.includes(FAKE_KEY) && !r.body.includes(KEY_PREFIX), 'key leaked in GET');
+    setKey(true, { exp: true });
+    const both = await call({ method: 'GET', headers: { host: HOST } });
+    eq(both.json, { configured: true, providers: { groq: true, experiential: true } });
+    assert(!both.body.includes(FAKE_EXP_KEY) && !both.body.includes(EXP_KEY_PREFIX), 'experiential key leaked in GET');
+  });
+
+  await test('GET with only Experiential key -> configured true, groq false, experiential true, no key material', async () => {
+    setKey(false, { exp: true });
+    internals.rateBuckets.clear();
+    const r = await call({ method: 'GET', headers: { host: HOST } });
+    eq(r.status, 200);
+    eq(r.json, { configured: true, providers: { groq: false, experiential: true } });
+    assert(!r.body.includes(FAKE_EXP_KEY) && !r.body.includes(EXP_KEY_PREFIX), 'experiential key leaked in GET');
   });
 
   await test('POST without key (same-origin) -> 200 {"configured": false}, no upstream call', async () => {
@@ -226,7 +245,7 @@ async function main() {
     upstreamImpl = async () => modelReply({ tags: ['fever', 'body_ache'], possibleEmergency: false, evidence: '', summary: 'Fever for three days with body ache' });
     const r = await callTracked({ headers: sameOriginHeaders, body: postBody(input, 'en') });
     eq(r.status, 200);
-    eq(r.json, { configured: true, available: true, tags: ['fever', 'body_ache'], possibleEmergency: false, evidence: '', summary: 'Fever for three days with body ache' });
+    eq(r.json, { configured: true, available: true, provider: 'groq', tags: ['fever', 'body_ache'], possibleEmergency: false, evidence: '', summary: 'Fever for three days with body ache' });
     eq(upstreamCalls.length, 1);
     const { url, init } = upstreamCalls[0];
     eq(url, UPSTREAM_URL);
@@ -376,14 +395,14 @@ async function main() {
     let n = 0;
     upstreamImpl = async () => (n++ === 0 ? modelReply('ignored', 503) : modelReply({ tags: ['fever'], possibleEmergency: false, evidence: '', summary: 'Fever reported' }));
     r = await callTracked({ headers: sameOriginHeaders, body: postBody('fever', 'en') });
-    eq(r.json, { configured: true, available: true, tags: ['fever'], possibleEmergency: false, evidence: '', summary: 'Fever reported' });
+    eq(r.json, { configured: true, available: true, provider: 'groq', tags: ['fever'], possibleEmergency: false, evidence: '', summary: 'Fever reported' });
     assert(upstreamCalls.length === 2, 'expected a second attempt after 503');
     // network error then success -> retry helps
     upstreamCalls = [];
     n = 0;
     upstreamImpl = async () => { if (n++ === 0) throw new Error('temporary network error'); return modelReply({ tags: ['cough'], possibleEmergency: false, evidence: '', summary: 'Cough reported' }); };
     r = await callTracked({ headers: sameOriginHeaders, body: postBody('fever', 'en') });
-    eq(r.json, { configured: true, available: true, tags: ['cough'], possibleEmergency: false, evidence: '', summary: 'Cough reported' });
+    eq(r.json, { configured: true, available: true, provider: 'groq', tags: ['cough'], possibleEmergency: false, evidence: '', summary: 'Cough reported' });
     assert(upstreamCalls.length === 2, 'expected a retry after a network error');
   });
 
@@ -405,7 +424,7 @@ async function main() {
       const summary = language === 'en' ? 'Fever for two days' : (language === 'rm' ? 'Do din se bukhar hai' : 'دو دن سے بخار ہے');
       upstreamImpl = async () => modelReply({ tags: ['fever'], possibleEmergency: false, evidence: '', summary });
       const r = await callTracked({ headers: sameOriginHeaders, body: postBody('do din se bukhar hai', language) });
-      eq(r.json, { configured: true, available: true, tags: ['fever'], possibleEmergency: false, evidence: '', summary }, 'language ' + language);
+      eq(r.json, { configured: true, available: true, provider: 'groq', tags: ['fever'], possibleEmergency: false, evidence: '', summary }, 'language ' + language);
       assert(upstreamCalls.length === 1, 'one upstream call for ' + language);
       const sent = JSON.parse(upstreamCalls[0].init.body);
       assert(JSON.stringify(sent.messages[0].content).includes(language === 'ur' ? 'Urdu script' : (language === 'rm' ? 'Roman Urdu' : 'English')), 'system prompt asks for the right language: ' + language);
@@ -457,6 +476,138 @@ async function main() {
     eq(r.status, 200);
     eq(r.body, '');
     eq(upstreamCalls.length, 0);
+  });
+
+  // ---- second provider: Experiential Labs GPT-6 Luna (OpenAI-compatible), Groq first ----
+  function expReply(content, status = 200) {
+    return modelReply(content, status);
+  }
+  function isGroqCall(c) { return c.url === UPSTREAM_URL; }
+  function isExpCall(c) { return c.url === EXP_UPSTREAM_URL; }
+
+  await test('provider chain: Groq 429 -> one bounded Groq retry -> Experiential success returns validated tags + summary', async () => {
+    setKey(true, { exp: true });
+    internals.rateBuckets.clear();
+    upstreamCalls = [];
+    upstreamImpl = async (url) => {
+      if (url === UPSTREAM_URL) return Object.assign(modelReply('ignored', 429), { headers: { get: () => '0' } });
+      if (url === EXP_UPSTREAM_URL) return expReply({ tags: ['fever', 'weakness'], possibleEmergency: false, evidence: '', summary: 'Do din se bukhar aur kamzori hai' });
+      throw new Error('unexpected url ' + url);
+    };
+    const t0 = Date.now();
+    const r = await callTracked({ headers: sameOriginHeaders, body: postBody('do din se jism garam hai aur thakan bohat hai', 'rm') });
+    const elapsed = Date.now() - t0;
+    eq(r.status, 200);
+    eq(r.json, { configured: true, available: true, provider: 'experiential', tags: ['fever', 'weakness'], possibleEmergency: false, evidence: '', summary: 'Do din se bukhar aur kamzori hai' });
+    const groqCalls = upstreamCalls.filter(isGroqCall), expCalls = upstreamCalls.filter(isExpCall);
+    assert(groqCalls.length === 2, 'expected exactly one Groq retry on 429, got ' + groqCalls.length);
+    assert(expCalls.length === 1, 'expected exactly one Experiential attempt, got ' + expCalls.length);
+    const expInit = expCalls[0].init;
+    eq(expInit.method, 'POST');
+    eq(expInit.headers.Authorization, 'Bearer ' + FAKE_EXP_KEY);
+    const payload = JSON.parse(expInit.body);
+    eq(payload.model, 'gpt-6-luna');
+    eq(payload.temperature, 0);
+    eq(payload.max_tokens, 300);
+    eq(payload.response_format, { type: 'json_object' });
+    eq(payload.messages.length, 2);
+    assert(groqCalls[0] && JSON.parse(groqCalls[0].init.body).messages[0].content === payload.messages[0].content, 'same system prompt');
+    assert(payload.messages[0].content.includes('Roman Urdu'), 'same language instruction prompt');
+    assert(elapsed <= 5000, 'provider chain stayed inside the client budget: ' + elapsed + 'ms');
+  });
+
+  await test('provider chain: Groq invalid output is rejected and Experiential is tried once with the same validation', async () => {
+    setKey(true, { exp: true });
+    internals.rateBuckets.clear();
+    upstreamCalls = [];
+    upstreamImpl = async (url) => {
+      if (url === UPSTREAM_URL) return expReply('not valid json at all');
+      if (url === EXP_UPSTREAM_URL) return expReply({ tags: ['cough'], possibleEmergency: false, evidence: '', summary: 'Khansi ka zikr' });
+      throw new Error('unexpected url');
+    };
+    let r = await callTracked({ headers: sameOriginHeaders, body: postBody('khansi hai', 'rm') });
+    eq(r.json, { configured: true, available: true, provider: 'experiential', tags: ['cough'], possibleEmergency: false, evidence: '', summary: 'Khansi ka zikr' });
+    assert(upstreamCalls.filter(isGroqCall).length === 1, 'invalid output is not retried on Groq');
+    assert(upstreamCalls.filter(isExpCall).length === 1, 'Experiential tried once');
+
+    // Invalid Experiential output is rejected (medicine wording + unknown tag only -> unusable), fallback labelled invalid_output
+    upstreamCalls = [];
+    upstreamImpl = async (url) => {
+      if (url === UPSTREAM_URL) return Object.assign(modelReply('ignored', 429), { headers: { get: () => '0' } });
+      if (url === EXP_UPSTREAM_URL) return expReply({ tags: ['made_up_tag'], possibleEmergency: false, evidence: '', summary: 'Take paracetamol 500 mg twice daily' });
+      throw new Error('unexpected url');
+    };
+    r = await callTracked({ headers: sameOriginHeaders, body: postBody('fever', 'en') });
+    eq(r.json, { configured: true, available: false, reason: 'invalid_output' });
+    assert(upstreamCalls.filter(isExpCall).length === 1, 'Experiential attempted once');
+  });
+
+  await test('provider chain: both providers failing returns classified fallback (rate_limited / server_error / timeout) with no key leak', async () => {
+    setKey(true, { exp: true });
+    internals.rateBuckets.clear();
+    upstreamCalls = [];
+    upstreamImpl = async (url) => {
+      if (url === UPSTREAM_URL) return Object.assign(modelReply('ignored', 429), { headers: { get: () => '0' } });
+      if (url === EXP_UPSTREAM_URL) return Object.assign(modelReply('ignored', 429), { headers: { get: () => '0' } });
+      throw new Error('unexpected url');
+    };
+    let r = await callTracked({ headers: sameOriginHeaders, body: postBody('fever', 'en') });
+    eq(r.json, { configured: true, available: false, reason: 'rate_limited', upstreamStatus: 429 });
+    assert(upstreamCalls.filter(isExpCall).length === 1, 'Experiential once');
+    assert(!r.body.includes(FAKE_KEY) && !r.body.includes(FAKE_EXP_KEY) && !r.body.includes(KEY_PREFIX) && !r.body.includes(EXP_KEY_PREFIX), 'no key in fallback');
+
+    upstreamCalls = [];
+    upstreamImpl = async (url) => {
+      if (url === UPSTREAM_URL) return Object.assign(modelReply('ignored', 500), { headers: { get: () => '0' } });
+      if (url === EXP_UPSTREAM_URL) return expReply('ignored', 503);
+      throw new Error('unexpected url');
+    };
+    r = await callTracked({ headers: sameOriginHeaders, body: postBody('fever', 'en') });
+    eq(r.json, { configured: true, available: false, reason: 'server_error', upstreamStatus: 503 });
+
+    // Both hanging: bounded inside the total budget, Experiential called once, no unbounded retries.
+    upstreamCalls = [];
+    upstreamImpl = async () => new Promise(() => {});
+    const t0 = Date.now();
+    r = await callTracked({ headers: sameOriginHeaders, body: postBody('fever', 'en') });
+    const elapsed = Date.now() - t0;
+    eq(r.status, 200);
+    eq(r.json, { configured: true, available: false, reason: 'timeout' });
+    assert(elapsed <= 6500, 'two-provider timeout stayed inside budget: ' + elapsed + 'ms');
+    assert(upstreamCalls.filter(isExpCall).length === 1, 'Experiential called once');
+  });
+
+  await test('provider chain: Experiential-only mode uses EXPLABS_API_KEY and EXPLABS_MODEL default/override', async () => {
+    setKey(false, { exp: true });
+    internals.rateBuckets.clear();
+    upstreamCalls = [];
+    upstreamImpl = async (url) => {
+      assert(url === EXP_UPSTREAM_URL, 'only Experiential should be called');
+      return expReply({ tags: ['fever'], possibleEmergency: false, evidence: '', summary: 'Fever reported' });
+    };
+    let r = await callTracked({ headers: sameOriginHeaders, body: postBody('fever', 'en') });
+    eq(r.json, { configured: true, available: true, provider: 'experiential', tags: ['fever'], possibleEmergency: false, evidence: '', summary: 'Fever reported' });
+    eq(JSON.parse(upstreamCalls[0].init.body).model, 'gpt-6-luna');
+
+    process.env.EXPLABS_MODEL = 'gpt-6-luna-custom';
+    upstreamCalls = [];
+    r = await callTracked({ headers: sameOriginHeaders, body: postBody('fever', 'en') });
+    eq(JSON.parse(upstreamCalls[0].init.body).model, 'gpt-6-luna-custom');
+    delete process.env.EXPLABS_MODEL;
+  });
+
+  await test('provider chain: Groq-only configuration makes no Experiential call (unchanged behaviour)', async () => {
+    setKey(true);
+    internals.rateBuckets.clear();
+    upstreamCalls = [];
+    upstreamImpl = async (url) => {
+      if (url === UPSTREAM_URL) return Object.assign(modelReply('ignored', 429), { headers: { get: () => '0' } });
+      throw new Error('Experiential must not be called without a key');
+    };
+    const r = await callTracked({ headers: sameOriginHeaders, body: postBody('fever', 'en') });
+    eq(r.json, { configured: true, available: false, reason: 'rate_limited', upstreamStatus: 429 });
+    assert(upstreamCalls.every(isGroqCall), 'only Groq called');
+    assert(!upstreamCalls.some(isExpCall), 'no Experiential call');
   });
 
   console.log('\nSUMMARY ' + passed + '/' + (passed + failed) + ' passed');

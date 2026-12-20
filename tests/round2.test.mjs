@@ -39,6 +39,11 @@ const server = http.createServer((req, res) => {
     else res.end(JSON.stringify({ configured: true, available: false, reason: aiMode.reason || 'unreachable' }));
     return;
   }
+  if (u.pathname === '/api/facilities') {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.end(JSON.stringify({ available: false, reason: 'test_stub' }));
+    return;
+  }
   const rel = decodeURIComponent(u.pathname);
   const file = path.join(PROJECT, rel === '/' ? 'index.html' : rel.replace(/^\/+/, ''));
   if (!file.startsWith(PROJECT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.statusCode = 404; res.end('not found'); return; }

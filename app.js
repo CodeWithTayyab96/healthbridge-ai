@@ -33,8 +33,12 @@
     listening: false,
     recognition: null,
     lastFocus: null,
-    location: null,        /* { kind:'city'|'gps'|'unknown', lat, lon, cityId, label } - in memory only, never stored or sent anywhere except the map embed the user sees */
+    location: null,        /* { kind:'city'|'gps'|'unknown', lat, lon, cityId, label } - in memory only; coordinates go only to the map and facility lookup the user sees */
     locStatus: { key: 'locEmpty' },
+    facilities: { status: 'idle', key: null, list: [], reason: '' }, /* real OSM facilities for this session, memory only */
+    facilityReqSeq: 0,
+    mapMode: 'google',     /* 'google' | 'osm' (Google embed default, OSM tile map fallback/tab) */
+    mapTimer: null,
     installPrompt: null,   /* deferred beforeinstallprompt event, if the browser offers one */
     reportName: '',        /* optional name for the formal report, memory only */
     stale: false
@@ -250,7 +254,8 @@
       if (LLM_BAD_SUMMARY.test(summary)) summary = '';
     }
     if (!tags.length && !possibleEmergency && !summary) return llmUnavailable('invalid_output');
-    return { mode: 'llm', tags: tags, possibleEmergency: possibleEmergency, evidence: evidence, summary: summary, reason: '' };
+    var provider = (data.provider === 'experiential' || data.provider === 'groq') ? data.provider : '';
+    return { mode: 'llm', tags: tags, possibleEmergency: possibleEmergency, evidence: evidence, summary: summary, reason: '', provider: provider };
   }
 
   /* Calls the same-origin endpoint. Always resolves (never rejects) within the 6 second cap.
@@ -424,6 +429,7 @@
         flagged: aiFlagged,
         escalated: aiEscalated,
         evidence: aiCtx.evidence || '',
+        provider: aiCtx.provider || '',
         reason: aiCtx.mode === 'llm' ? '' : (aiCtx.reason || '')
       },
       pregnant: pregnant,
@@ -660,8 +666,10 @@
     }).join('');
   }
 
-  /* ---------- location: demo areas, GPS, map, per-area demo facilities ---------- */
+  /* ---------- location: demo areas, GPS, map, real OSM facilities with demo fallback ---------- */
   var AREA_MAX_KM = 70;   /* GPS farther than this from every demo city = no demo area (honest generic fallback) */
+  var facilityCache = {}; /* in-memory only: rounded coordinate key -> { list } so we never repeat a lookup rapidly */
+  var FACILITY_RADIUS_KM = 15;
 
   function cityById(id) {
     for (var i = 0; i < D.CITIES.length; i++) { if (D.CITIES[i].id === id) return D.CITIES[i]; }
@@ -763,14 +771,252 @@
     return [];
   }
 
-  /* The facility list for the result card and the report: the active area's demo facilities, or the generic fallback. */
+  /* ---------- real facilities via OpenStreetMap Overpass (same-origin /api/facilities proxy) ---------- */
+  function facilityKey(lat, lon) {
+    return Number(lat).toFixed(3) + ',' + Number(lon).toFixed(3);
+  }
+
+  /* Map OSM tags to an honest facility kind. BHU / RHC / THQ / DHQ only when the OSM name or
+   * healthcare tag actually says so; otherwise the plain label Hospital / Clinic / Doctor's clinic. */
+  function classifyFacility(tags) {
+    var nm = String((tags && (tags.name || tags['name:en'])) || '').toLowerCase();
+    var am = String((tags && tags.amenity) || '').toLowerCase();
+    var hc = String((tags && tags.healthcare) || '').toLowerCase();
+    if (/\bdhq\b|district headquarter/.test(nm)) return { kind: 'dhq', group: 'hospital' };
+    if (/\bthq\b|tehsil headquarter/.test(nm)) return { kind: 'thq', group: 'hospital' };
+    if (/\bbhu\b|basic health unit/.test(nm)) return { kind: 'bhu', group: 'primary' };
+    if (/\brhc\b|rural health cent(er|re)/.test(nm)) return { kind: 'rhc', group: 'primary' };
+    if (am === 'hospital' || hc === 'hospital') return { kind: 'hospital', group: 'hospital' };
+    if (am === 'doctors' || hc === 'doctor') return { kind: 'doctor', group: 'primary' };
+    if (am === 'clinic' || hc === 'clinic') return { kind: 'clinic', group: 'primary' };
+    return { kind: 'clinic', group: 'primary' };
+  }
+
+  /* Parse an Overpass-shaped response ({ elements: [...] }, node lat/lon or way/relation center)
+   * into facilities sorted nearest first. Only named places within the 15 km radius, straight-line km. */
+  function parseOverpassFacilities(data, lat, lon) {
+    var out = [];
+    if (!data || !Array.isArray(data.elements)) return out;
+    var seen = {};
+    var baseLat = Number(lat), baseLon = Number(lon);
+    if (!isFinite(baseLat) || !isFinite(baseLon)) return out;
+    data.elements.forEach(function (el, idx) {
+      if (!el || typeof el !== 'object') return;
+      var tags = el.tags || {};
+      var name = String(tags.name || tags['name:en'] || tags['name:ur'] || '').trim();
+      if (!name) return;
+      var la = Number(el.lat != null ? el.lat : (el.center && el.center.lat));
+      var lo = Number(el.lon != null ? el.lon : (el.center && el.center.lon));
+      if (!isFinite(la) || !isFinite(lo)) return;
+      var dKey = name.toLowerCase() + '@' + la.toFixed(3) + ',' + lo.toFixed(3);
+      if (seen[dKey]) return;
+      seen[dKey] = 1;
+      var km = haversineKm(baseLat, baseLon, la, lo);
+      if (km > FACILITY_RADIUS_KM + 0.05) return;
+      var cls = classifyFacility(tags);
+      var hours = (typeof tags.opening_hours === 'string' && tags.opening_hours.trim()) ? tags.opening_hours.trim().slice(0, 80) : '';
+      out.push({
+        id: 'osm-' + (el.type || 'node') + '-' + (el.id != null ? el.id : idx),
+        source: 'osm',
+        name: name,
+        kind: cls.kind,
+        group: cls.group,
+        lat: la,
+        lon: lo,
+        km: km,
+        openingHours: hours
+      });
+    });
+    out.sort(function (a, b) { return a.km - b.km; });
+    return out.slice(0, 6);
+  }
+
+  function facilityTypeLabel(kind) {
+    return ui('facType_' + kind);
+  }
+
+  function googleEmbedSrc(lat, lon) {
+    var hl = state.lang === 'ur' ? 'ur' : 'en';
+    return 'https://www.google.com/maps?q=' + Number(lat).toFixed(5) + ',' + Number(lon).toFixed(5) + '&z=14&hl=' + hl + '&output=embed';
+  }
+
+  /* Google Maps directions: exact coordinates for real facilities, name + place for demo/generic entries. */
+  function directionsHref(f, place) {
+    var dest = '';
+    if (f && typeof f.lat === 'number' && typeof f.lon === 'number' && isFinite(f.lat) && isFinite(f.lon)) {
+      dest = f.lat.toFixed(5) + ',' + f.lon.toFixed(5);
+    } else {
+      var nm = f ? t(f.name) : '';
+      dest = (nm + ', ' + (place || '')).replace(/^,\s*/, '').trim();
+    }
+    return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dest);
+  }
+
+  function hasCoordsFor(loc) {
+    return !!(loc && (loc.kind === 'gps' || loc.kind === 'city') &&
+      typeof loc.lat === 'number' && typeof loc.lon === 'number' && isFinite(loc.lat) && isFinite(loc.lon));
+  }
+
+  function realFacilityListFor(loc) {
+    if (!loc || !hasCoordsFor(loc)) return null;
+    if (!isOnline()) return null;
+    var f = state.facilities;
+    if (!f || f.status !== 'real' || !f.list || !f.list.length) return null;
+    if (f.key !== facilityKey(loc.lat, loc.lon)) return null;
+    return f.list;
+  }
+
+  /* Facilities for the result card and the report: real OSM facilities when they were loaded for
+   * this location (nearest appropriate for the risk level, up to 2, nearest first), otherwise the
+   * active demo area's demo facilities, otherwise the honest generic fallback. */
   function facilitiesForRisk(risk) {
     if (risk !== 'yellow' && risk !== 'red') return [];
-    var city = areaCity(state.location);
+    var loc = state.location;
+    var real = realFacilityListFor(loc);
+    if (real) {
+      var sorted = real.slice().sort(function (a, b) { return a.km - b.km; });
+      var pick;
+      if (risk === 'yellow') {
+        pick = sorted.filter(function (f) { return f.group === 'primary'; });
+        if (!pick.length) pick = sorted.filter(function (f) { return f.group === 'hospital'; });
+      } else {
+        pick = sorted.filter(function (f) { return f.group === 'hospital'; });
+        if (!pick.length) pick = sorted;
+      }
+      pick = pick.slice(0, 2);
+      return pick.map(function (f) {
+        return {
+          id: f.id, source: 'osm', kind: f.kind, type: facilityTypeLabel(f.kind),
+          name: f.name, lat: f.lat, lon: f.lon, km: f.km, openingHours: f.openingHours,
+          area: fillTemplate(ui('facilityAreaReal'), { km: fmtKm(f.km) }) + (f.openingHours ? ' \u00B7 ' + fillTemplate(ui('osmHours'), { hours: f.openingHours }) : '')
+        };
+      });
+    }
+    var city = areaCity(loc);
     if (!city) return genericFacilities(risk);
     var all = areaFacilities(city.id);
     if (risk === 'yellow') return all.filter(function (f) { return f.kind === 'bhu' || f.kind === 'rhc'; });
     return all.filter(function (f) { return f.kind === 'hosp'; });
+  }
+
+  function nearBoxHtml(loc) {
+    var place = locationPlace();
+    var city = areaCity(loc);
+    var hasCoords = hasCoordsFor(loc);
+    var h = [];
+    h.push('<p class="near-place" id="nearPlace">' + esc(fillTemplate(ui('nearFor'), { place: place })) + '</p>');
+    var real = realFacilityListFor(loc);
+    var facState = state.facilities || {};
+    var loading = hasCoords && isOnline() && facState.status === 'loading' && facState.key === facilityKey(loc.lat, loc.lon);
+    if (real) {
+      h.push('<p class="near-source" id="realFacilitySource">' + esc(ui('facilityDataSourceOsm')) + '</p>');
+      h.push('<p class="near-note" id="realFacilityNote">' + esc(ui('realFacilityNote')) + '</p>');
+      h.push('<div class="real-list" id="realFacilityList">');
+      real.slice(0, 5).forEach(function (f, i) {
+        h.push('<div class="real-facility" id="realFac' + i + '">' +
+          '<p class="near-line real-fac-name"><span class="fac-type">' + esc(facilityTypeLabel(f.kind)) + '</span> ' + esc(f.name) + '</p>' +
+          '<p class="near-hours">' + esc(fillTemplate(ui('facilityAreaReal'), { km: fmtKm(f.km) })) +
+          (f.openingHours ? ' \u00B7 ' + esc(fillTemplate(ui('osmHours'), { hours: f.openingHours })) : '') + '</p>' +
+          '<p class="near-actions"><a class="map-link dir-link" id="realFacDir' + i + '" target="_blank" rel="noopener noreferrer" href="' + esc(directionsHref(f, place)) + '">' + esc(ui('directions')) + '</a></p>' +
+          '</div>');
+      });
+      h.push('</div>');
+    } else if (loading) {
+      h.push('<p class="near-line near-loading" id="nearRealLoading">' + esc(ui('nearRealLoading')) + '</p>');
+    } else if (city) {
+      var all = areaFacilities(city.id);
+      var bhu = all[0], rhc = all[1], hosp = all[2];
+      h.push('<p class="near-line near-bhu" id="nearBhu">' + esc(fillTemplate(ui('nearBhu'), { name: bhu.name, type: 'BHU', km: fmtKm(bhu.km) })) + '</p>');
+      h.push('<p class="near-hours" id="nearBhuHours">' + esc(ui('hoursBhu')) + '</p>');
+      h.push('<p class="near-line near-rhc" id="nearRhc">' + esc(fillTemplate(ui('nearBhu'), { name: rhc.name, type: 'RHC', km: fmtKm(rhc.km) })) + '</p>');
+      h.push('<p class="near-hours" id="nearRhcHours">' + esc(ui('hoursRhc')) + '</p>');
+      h.push('<p class="near-line near-hosp" id="nearHosp">' + esc(fillTemplate(ui('nearHosp'), { name: hosp.name, km: fmtKm(hosp.km) })) + '</p>');
+      h.push('<p class="near-hours" id="nearHospHours">' + esc(ui('hoursHosp')) + '</p>');
+      h.push('<p class="near-note" id="nearAreaNote">' + esc(ui('nearAreaNote')) + '</p>');
+      h.push('<p class="demo-tag" id="nearDemoTag">' + esc(ui('demoFacility')) + '</p>');
+    } else {
+      h.push('<p class="near-line near-generic" id="nearGeneric">' + esc(ui('nearGeneric')) + '</p>');
+    }
+    h.push('<div class="map-links">' +
+      '<a class="map-link" id="mapBhuLink" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/search?query=' + encodeURIComponent('BHU RHC ' + place) + '">' + esc(fillTemplate(ui('mapSearchBhu'), { place: place })) + '</a>' +
+      '<a class="map-link alt" id="mapHospLink" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/search?query=' + encodeURIComponent('emergency hospital ' + place) + '">' + esc(fillTemplate(ui('mapSearchHosp'), { place: place })) + '</a>' +
+      '</div>');
+    return h.join('');
+  }
+
+  function refreshFacilitiesUi() {
+    var loc = state.location;
+    if (!loc) return;
+    var box = $('nearBox');
+    if (box) box.innerHTML = nearBoxHtml(loc);
+    if (state.result) {
+      state.result.facilities = facilitiesForRisk(state.result.risk);
+      renderResult(state.result);
+      if (!$('printView').hidden) renderPrint(state.result);
+    }
+  }
+
+  /* One Overpass lookup per location selection (via same-origin proxy), cached in memory by rounded
+   * coordinates. Results are never stored server-side; offline/timeout/empty fall back to demo data. */
+  function loadRealFacilities(loc) {
+    if (!loc || !hasCoordsFor(loc)) {
+      state.facilityReqSeq++;
+      state.facilities = { status: 'idle', key: null, list: [], reason: '' };
+      return;
+    }
+    var key = facilityKey(loc.lat, loc.lon);
+    var reqId = ++state.facilityReqSeq;
+    if (facilityCache[key]) {
+      var cached = facilityCache[key];
+      state.facilities = { status: cached.list.length ? 'real' : 'empty', key: key, list: cached.list.slice(), reason: cached.reason || '' };
+      return;
+    }
+    if (!isOnline()) {
+      state.facilities = { status: 'offline', key: key, list: [], reason: 'offline' };
+      return;
+    }
+    state.facilities = { status: 'loading', key: key, list: [], reason: '' };
+    var controller = (typeof AbortController === 'function') ? new AbortController() : null;
+    var timer = setTimeout(function () { if (controller) { try { controller.abort(); } catch (e) {} } }, 8500);
+    var fetchOpts = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ lat: Number(loc.lat.toFixed(5)), lon: Number(loc.lon.toFixed(5)) })
+    };
+    if (controller) fetchOpts.signal = controller.signal;
+    var req;
+    try {
+      if (typeof fetch !== 'function') throw new Error('no fetch');
+      req = fetch('/api/facilities', fetchOpts);
+    } catch (e) {
+      clearTimeout(timer);
+      facilityCache[key] = { list: [], reason: 'unavailable' };
+      state.facilities = { status: 'empty', key: key, list: [], reason: 'unavailable' };
+      refreshFacilitiesUi();
+      return;
+    }
+    req.then(function (resp) {
+      if (!resp) throw new Error('bad response');
+      if (!resp.ok) throw new Error('http ' + resp.status);
+      return resp.json();
+    }).then(function (data) {
+      clearTimeout(timer);
+      if (reqId !== state.facilityReqSeq) return;
+      var list = [];
+      if (data && data.available !== false && Array.isArray(data.elements)) {
+        list = parseOverpassFacilities(data, loc.lat, loc.lon);
+      }
+      facilityCache[key] = { list: list.slice(), reason: (data && data.available === false && data.reason) || '' };
+      state.facilities = { status: list.length ? 'real' : 'empty', key: key, list: list.slice(), reason: (data && data.reason) || '' };
+      refreshFacilitiesUi();
+    }).catch(function () {
+      clearTimeout(timer);
+      if (reqId !== state.facilityReqSeq) return;
+      facilityCache[key] = { list: [], reason: 'unavailable' };
+      state.facilities = { status: 'empty', key: key, list: [], reason: 'unavailable' };
+      refreshFacilitiesUi();
+    });
   }
 
   /* Deterministic map: a 3x3 grid of ordinary OpenStreetMap PNG tiles at zoom 14 (~town/street detail),
@@ -883,39 +1129,60 @@
       return;
     }
     var place = locationPlace();
-    var city = areaCity(loc);
     var h = [];
-    var hasCoords = ((loc.kind === 'gps' || loc.kind === 'city') && typeof loc.lat === 'number' && typeof loc.lon === 'number' && isFinite(loc.lat) && isFinite(loc.lon));
+    var hasCoords = hasCoordsFor(loc);
     if (hasCoords) {
       if (isOnline()) {
-        h.push(tileMapHtml(loc.lat, loc.lon, place));
+        var isOsm = state.mapMode === 'osm';
+        h.push('<div class="map-tabs" role="tablist">' +
+          '<button type="button" class="map-tab' + (isOsm ? '' : ' is-on') + '" id="mapTabGoogle" data-map-mode="google" role="tab" aria-pressed="' + (isOsm ? 'false' : 'true') + '">' + esc(ui('mapTabGoogle')) + '</button>' +
+          '<button type="button" class="map-tab' + (isOsm ? ' is-on' : '') + '" id="mapTabOsm" data-map-mode="osm" role="tab" aria-pressed="' + (isOsm ? 'true' : 'false') + '">' + esc(ui('mapTabOsm')) + '</button>' +
+          '</div>');
+        h.push('<div class="map-wrap" id="mapWrap" data-map-mode="' + esc(isOsm ? 'osm' : 'google') + '">' +
+          '<iframe class="map-frame" id="googleMapFrame" title="' + esc(fillTemplate(ui('mapTitle'), { place: place })) + '" loading="lazy" referrerpolicy="no-referrer"' + (isOsm ? ' hidden' : '') + ' src="' + esc(googleEmbedSrc(loc.lat, loc.lon)) + '"></iframe>' +
+          '<div class="map-osm-pane" id="mapOsmPane"' + (isOsm ? '' : ' hidden') + '>' + tileMapHtml(loc.lat, loc.lon, place) + '</div>' +
+          '</div>');
+        h.push('<p class="map-fallback-note" id="mapFallbackNote" hidden>' + esc(ui('mapGoogleFallbackNote')) + '</p>');
       } else {
         h.push('<p class="map-offline" id="mapOffline">' + esc(ui('mapOffline')) + '</p>');
       }
       h.push('<p class="map-open"><a class="map-link" id="mapOpenLink" target="_blank" rel="noopener noreferrer" href="' + esc(mapOpenHref(loc.lat, loc.lon)) + '">' + esc(fillTemplate(ui('mapOpenLink'), { place: place })) + '</a></p>');
     }
-    h.push('<div class="near-box">');
-    h.push('<p class="near-place" id="nearPlace">' + esc(fillTemplate(ui('nearFor'), { place: place })) + '</p>');
-    if (city) {
-      var all = areaFacilities(city.id);
-      var bhu = all[0], rhc = all[1], hosp = all[2];
-      h.push('<p class="near-line near-bhu" id="nearBhu">' + esc(fillTemplate(ui('nearBhu'), { name: bhu.name, type: 'BHU', km: fmtKm(bhu.km) })) + '</p>');
-      h.push('<p class="near-hours" id="nearBhuHours">' + esc(ui('hoursBhu')) + '</p>');
-      h.push('<p class="near-line near-rhc" id="nearRhc">' + esc(fillTemplate(ui('nearBhu'), { name: rhc.name, type: 'RHC', km: fmtKm(rhc.km) })) + '</p>');
-      h.push('<p class="near-hours" id="nearRhcHours">' + esc(ui('hoursRhc')) + '</p>');
-      h.push('<p class="near-line near-hosp" id="nearHosp">' + esc(fillTemplate(ui('nearHosp'), { name: hosp.name, km: fmtKm(hosp.km) })) + '</p>');
-      h.push('<p class="near-hours" id="nearHospHours">' + esc(ui('hoursHosp')) + '</p>');
-      h.push('<p class="near-note" id="nearAreaNote">' + esc(ui('nearAreaNote')) + '</p>');
-      h.push('<p class="demo-tag" id="nearDemoTag">' + esc(ui('demoFacility')) + '</p>');
-    } else {
-      h.push('<p class="near-line near-generic" id="nearGeneric">' + esc(ui('nearGeneric')) + '</p>');
-    }
-    h.push('<div class="map-links">' +
-      '<a class="map-link" id="mapBhuLink" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/search?query=' + encodeURIComponent('BHU RHC ' + place) + '">' + esc(fillTemplate(ui('mapSearchBhu'), { place: place })) + '</a>' +
-      '<a class="map-link alt" id="mapHospLink" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/search?query=' + encodeURIComponent('emergency hospital ' + place) + '">' + esc(fillTemplate(ui('mapSearchHosp'), { place: place })) + '</a>' +
-      '</div>');
-    h.push('</div>');
+    h.push('<div class="near-box" id="nearBox">' + nearBoxHtml(loc) + '</div>');
     host.innerHTML = h.join('');
+    bindMapUi();
+  }
+
+  /* Map tab switching + automatic OSM fallback when the Google Maps embed errors or does not load. */
+  function bindMapUi() {
+    if (state.mapTimer) { clearTimeout(state.mapTimer); state.mapTimer = null; }
+    var iframe = $('googleMapFrame'), pane = $('mapOsmPane'), wrap = $('mapWrap'), note = $('mapFallbackNote');
+    if (!iframe) return;
+    var tabG = $('mapTabGoogle'), tabO = $('mapTabOsm');
+    function setMode(mode, autoFallback) {
+      state.mapMode = mode;
+      var osm = mode === 'osm';
+      iframe.hidden = osm;
+      if (pane) pane.hidden = !osm;
+      if (wrap) wrap.setAttribute('data-map-mode', mode);
+      if (tabG) { tabG.classList.toggle('is-on', !osm); tabG.setAttribute('aria-pressed', osm ? 'false' : 'true'); }
+      if (tabO) { tabO.classList.toggle('is-on', osm); tabO.setAttribute('aria-pressed', osm ? 'true' : 'false'); }
+      if (note) note.hidden = !autoFallback;
+      if (!autoFallback) if (state.mapTimer) { clearTimeout(state.mapTimer); state.mapTimer = null; }
+    }
+    iframe.addEventListener('load', function () { iframe.setAttribute('data-loaded', '1'); });
+    iframe.addEventListener('error', function () { setMode('osm', true); });
+    if (tabG) tabG.addEventListener('click', function () { setMode('google', false); });
+    if (tabO) tabO.addEventListener('click', function () { setMode('osm', false); });
+    if (state.mapMode === 'osm') {
+      setMode('osm', false);
+      return;
+    }
+    setMode('google', false);
+    /* If the embed has not fired load within 6 seconds, reveal the deterministic OSM tile map. */
+    state.mapTimer = setTimeout(function () {
+      if (state.mapMode === 'google' && iframe.getAttribute('data-loaded') !== '1') setMode('osm', true);
+    }, 6000);
   }
 
   function onGpsClick() {
@@ -948,16 +1215,18 @@
         var near = nearestCity(lat, lon);
         var nearKm = near ? haversineKm(lat, lon, near.lat, near.lon) : Infinity;
         if (near && nearKm <= AREA_MAX_KM && areaOfCity(near.id)) {
-          /* GPS near a demo city: use that demo area (shown as "Near <city>") */
+          /* GPS near a demo city: coordinates centre the maps and trigger the real facility lookup */
           state.location = { kind: 'gps', lat: lat, lon: lon, cityId: near.id };
           state.locStatus = { key: 'locGpsOk', city: t(near.name) };
         } else {
-          /* GPS far from every demo city: map on the real position, generic facility wording, no fake distance */
+          /* GPS far from every demo city: real coordinates still get a real facility lookup, else generic fallback */
           state.location = { kind: 'gps', lat: lat, lon: lon, cityId: null };
           state.locStatus = { key: 'locGpsFar' };
         }
+        state.mapMode = 'google';
         syncAreaSelect();
         invalidateResult();
+        loadRealFacilities(state.location);
         renderLocation();
       }, function (err) {
         if (settled) return;
@@ -974,8 +1243,10 @@
   function setCityArea(city) {
     state.location = { kind: 'city', lat: city.lat, lon: city.lon, cityId: city.id };
     state.locStatus = { key: 'locCityOk', city: t(city.name) };
+    state.mapMode = 'google';
     syncAreaSelect();
     invalidateResult();
+    loadRealFacilities(state.location);
     renderLocation();
   }
 
@@ -992,6 +1263,9 @@
       /* Unknown place: honest fallback with search links and generic wording, never a fake distance. */
       state.location = { kind: 'unknown', label: raw, lat: null, lon: null, cityId: null };
       state.locStatus = { key: 'locUnknownCity', place: raw };
+      state.mapMode = 'google';
+      state.facilityReqSeq++;
+      state.facilities = { status: 'idle', key: null, list: [], reason: '' };
       syncAreaSelect();
       invalidateResult();
       renderLocation();
@@ -1011,6 +1285,9 @@
       if (state.location && state.location.kind !== 'gps') {
         state.location = null;
         state.locStatus = { key: 'locEmpty' };
+        state.mapMode = 'google';
+        state.facilityReqSeq++;
+        state.facilities = { status: 'idle', key: null, list: [], reason: '' };
         invalidateResult();
         renderLocation();
       } else {
@@ -1286,18 +1563,26 @@
     h.push(secOpen('go', 'secGo', emergency ? 'is-emergency' : ''));
     h.push('<p class="lead-line">' + esc(ui(emergency ? 'goRed' : (risk === 'yellow' ? 'goYellow' : 'goGreen'))) + '</p>');
     if (res.facilities.length) {
+      var hasRealFac = res.facilities.some(function (f) { return f.source === 'osm'; });
       if (place) {
-        var placeKey = areaCity(state.location) ? 'facilityForCity' : 'facilityForUnknown';
+        var placeKey = hasRealFac ? 'facilityForReal' : (areaCity(state.location) ? 'facilityForCity' : 'facilityForUnknown');
         h.push('<p class="facility-place" id="facilityPlace">' + esc(fillTemplate(ui(placeKey), { place: place })) + '</p>');
       }
       h.push('<div class="facility-list">');
-      res.facilities.forEach(function (f) {
+      res.facilities.forEach(function (f, fi) {
         var areaTxt = (place ? place + ' \u00B7 ' : '') + t(f.area);
         h.push('<div class="facility' + (emergency ? ' is-emergency' : '') + '"><span class="fac-type">' + esc(f.type) + '</span>' +
-          '<div><p class="facility-name">' + esc(t(f.name)) + '</p><p class="facility-area">' + esc(areaTxt) + '</p></div></div>');
+          '<div><p class="facility-name">' + esc(t(f.name)) + '</p><p class="facility-area">' + esc(areaTxt) + '</p>' +
+          '<p class="facility-dir"><a class="map-link dir-link" id="facilityDir' + fi + '" target="_blank" rel="noopener noreferrer" href="' + esc(directionsHref(f, place)) + '">' + esc(ui('directions')) + '</a></p>' +
+          '</div></div>');
       });
       h.push('</div>');
-      h.push('<p class="demo-tag">' + esc(ui('demoFacility')) + '</p>');
+      if (hasRealFac) {
+        h.push('<p class="facility-source" id="facilitySource">' + esc(ui('facilityDataSourceOsm')) + '</p>');
+        h.push('<p class="near-note">' + esc(ui('realFacilityNote')) + '</p>');
+      } else {
+        h.push('<p class="demo-tag">' + esc(ui('demoFacility')) + '</p>');
+      }
     }
     h.push(secClose());
 
@@ -1505,10 +1790,16 @@
     h.push('<h2>' + esc(ui('printGo')) + '</h2>');
     h.push('<p>' + esc(ui(emergency ? 'goRed' : (res.risk === 'yellow' ? 'goYellow' : 'goGreen'))) + '</p>');
     if (res.facilities.length) {
+      var hasRealPrint = res.facilities.some(function (f) { return f.source === 'osm'; });
       h.push('<ul>' + res.facilities.map(function (f) {
-        return '<li>' + esc(t(f.name)) + ' - ' + esc((place ? place + ' \u00B7 ' : '') + t(f.area)) + '</li>';
+        return '<li>' + esc(t(f.name)) + ' (' + esc(f.type) + ') - ' + esc((place ? place + ' \u00B7 ' : '') + t(f.area)) + '</li>';
       }).join('') + '</ul>');
-      h.push('<p>' + esc(ui('demoFacility')) + '</p>');
+      if (hasRealPrint) {
+        h.push('<p class="p-source" id="printFacilitySource">' + esc(ui('facilityDataSourceOsm')) + '</p>');
+        h.push('<p id="printFacilityNote">' + esc(ui('realFacilityNote')) + '</p>');
+      } else {
+        h.push('<p>' + esc(ui('demoFacility')) + '</p>');
+      }
     }
 
     h.push('<h2>' + esc(ui('printCarry')) + '</h2>' + printList(D.CONTENT.carry.map(t)));
@@ -2157,7 +2448,10 @@
       state.installPrompt = null;
       if (state.installHelpOpen) closeInstallHelp();
     });
-    window.addEventListener('online', function () { renderLocation(); });
+    window.addEventListener('online', function () {
+      if (state.location && hasCoordsFor(state.location)) loadRealFacilities(state.location);
+      renderLocation();
+    });
     window.addEventListener('offline', function () { renderLocation(); });
 
     document.addEventListener('keydown', function (ev) {
@@ -2195,6 +2489,12 @@
     nearestCity: nearestCity,
     areaFacilities: areaFacilities,
     facilitiesForRisk: facilitiesForRisk,
+    parseOverpassFacilities: parseOverpassFacilities,
+    classifyFacility: classifyFacility,
+    googleEmbedSrc: googleEmbedSrc,
+    directionsHref: directionsHref,
+    facilityKey: facilityKey,
+    loadRealFacilities: loadRealFacilities,
     locationPlace: locationPlace,
     ui: ui,
     t: t

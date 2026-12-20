@@ -50,6 +50,12 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  if (u.pathname === '/api/facilities') {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(JSON.stringify({ available: false, reason: 'test_stub' }));
+    return;
+  }
   const rel = decodeURIComponent(u.pathname);
   if (rel === '/sw.js') {
     res.statusCode = 200; res.setHeader('Content-Type', 'text/javascript; charset=utf-8'); res.setHeader('Cache-Control', 'no-store');
@@ -201,7 +207,7 @@ async function main() {
     {
       const r = await fetch(ORIGIN + '/sw.js');
       const txt = await r.text();
-      const pass = r.status === 200 && /javascript/.test(r.headers.get('content-type')) && txt.includes('hb-shell-v4') && txt.includes("index.html") && txt.includes("styles.css") && txt.includes("data.js") && txt.includes("app.js") && txt.includes("manifest.json") && txt.includes("icon-192.png") && txt.includes("/api/") && /caches\.keys\(\)/.test(txt) && /caches\.delete\(/.test(txt) && /skipWaiting/.test(txt);
+      const pass = r.status === 200 && /javascript/.test(r.headers.get('content-type')) && txt.includes('hb-shell-v5') && txt.includes("index.html") && txt.includes("styles.css") && txt.includes("data.js") && txt.includes("app.js") && txt.includes("manifest.json") && txt.includes("icon-192.png") && txt.includes("/api/") && /caches\.keys\(\)/.test(txt) && /caches\.delete\(/.test(txt) && /skipWaiting/.test(txt);
       record('Service worker served; caches app shell, skips /api, cleans old caches on activate', pass, `status=${r.status}; bytes=${txt.length}`);
     }
     // ---------- P3: registration, cache contents ----------
@@ -212,14 +218,14 @@ async function main() {
         if (!('serviceWorker' in navigator)) return { supported: false };
         const reg = await navigator.serviceWorker.ready;
         const keys = await caches.keys();
-        const cache = await caches.open('hb-shell-v4');
+        const cache = await caches.open('hb-shell-v5');
         const cacheKeys = (await cache.keys()).map(r => new URL(r.url).pathname);
         const apiCached = (await cache.match('/api/llm')) ? true : (await cache.match(location.origin + '/api/llm')) ? true : false;
         return { supported: true, scope: reg.scope, active: !!reg.active, controller: !!navigator.serviceWorker.controller, keys, cacheKeys, apiCached };
       })()`);
       const need = ['/index.html', '/styles.css', '/data.js', '/app.js', '/manifest.json', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png'];
       const allCached = need.every(n => sw.cacheKeys.includes(n));
-      const pass = head.manifest === '/manifest.json' && head.theme === '#005c55' && sw.supported && sw.active && sw.controller && sw.keys.includes('hb-shell-v4') && allCached && !sw.apiCached;
+      const pass = head.manifest === '/manifest.json' && head.theme === '#005c55' && sw.supported && sw.active && sw.controller && sw.keys.includes('hb-shell-v5') && allCached && !sw.apiCached;
       record('SW registers and precaches the app shell; /api/llm is never in the cache', pass, JSON.stringify(sw).slice(0, 500) + ` head=${JSON.stringify(head)}`);
     }
     // ---------- P4: old cache cleanup on activate ----------
@@ -233,7 +239,7 @@ async function main() {
       await ev(`(async () => { const reg = await navigator.serviceWorker.ready; await reg.update(); return true; })()`);
       await waitFor(`caches.keys().then(k => !k.includes('hb-shell-old-test'))`, 12000);
       const r = { before: r0, after: await ev(`caches.keys()`) };
-      const pass = r.before.includes('hb-shell-old-test') && !r.after.includes('hb-shell-old-test') && r.after.includes('hb-shell-v4');
+      const pass = r.before.includes('hb-shell-old-test') && !r.after.includes('hb-shell-old-test') && r.after.includes('hb-shell-v5');
       record('Old cache versions are deleted when the service worker activates', pass, JSON.stringify(r));
       await cdp.send('Page.reload');
       await waitFor(`document.readyState === 'complete' && !!window.HB_APP`);
@@ -301,7 +307,7 @@ async function main() {
         return { lark, fsd, unk, empty };
       })()`);
       const l = r.lark;
-      const larkOk = l.st.includes('Larkana') && l.frame && l.frame === '27.55900,68.21200' && l.iframes === 0 && l.place.includes('Larkana') && /BHU/.test(l.bhu) && /km/.test(l.bhu) && /RHC/.test(l.rhc) && /km/.test(l.rhc) && /THQ/.test(l.hosp) && /km/.test(l.hosp) && /Demo hours/.test(l.hours) && /Demo facility data/i.test(l.demo) && l.bhuLink.includes('Larkana') && l.hospLink.includes('Larkana') && l.sel === 'larkana';
+      const larkOk = l.st.includes('Larkana') && l.frame && l.frame === '27.55900,68.21200' && l.iframes === 1 && l.place.includes('Larkana') && /BHU/.test(l.bhu) && /km/.test(l.bhu) && /RHC/.test(l.rhc) && /km/.test(l.rhc) && /THQ/.test(l.hosp) && /km/.test(l.hosp) && /Demo hours/.test(l.hours) && /Demo facility data/i.test(l.demo) && l.bhuLink.includes('Larkana') && l.hospLink.includes('Larkana') && l.sel === 'larkana';
       const fsdOk = r.fsd.frame === '31.41870,73.07910' && r.fsd.place.includes('Faisalabad') && r.fsd.bhu.includes('Faisalabad') && r.fsd.hosp.includes('DHQ') && r.fsd.sel === 'faisalabad';
       const km = (t) => { const m = /approx\.?\s*([0-9.]+)\s*km|([0-9.]+)\s*km/i.exec(t); return m ? parseFloat(m[1] || m[2]) : NaN; };
       const localKm = [km(l.bhu), km(l.rhc), km(l.hosp), km(r.fsd.bhu), km(r.fsd.hosp)];
@@ -450,7 +456,7 @@ async function main() {
       record('Nothing from /api/llm is ever stored in the service worker cache', pass, JSON.stringify(allReq));
     }
     // ---------- console errors across the suite ----------
-    const nonOsmExternal = requests.filter(u => !u.startsWith(ORIGIN) && !u.startsWith('data:') && !u.startsWith('about:') && !/openstreetmap\.org/.test(u));
+    const nonOsmExternal = requests.filter(u => !u.startsWith(ORIGIN) && !u.startsWith('data:') && !u.startsWith('about:') && !/openstreetmap\.org/.test(u) && !/google\.[a-z.]+/.test(u) && !/gstatic\.com/.test(u) && !/googleapis\.com/.test(u));
     {
       const pass = jsErrors.length === 0 && nonOsmExternal.length === 0 && loadingFailed.filter(f => !(f.error === 'net::ERR_INTERNET_DISCONNECTED' || f.error === 'net::ERR_ABORTED' || f.canceled || f.type === 'Other')).length === 0;
       record('Zero console/runtime errors across the suite; no external requests except the map embed after a location is set', pass, `jsErrors=${JSON.stringify(jsErrors.slice(0, 3))}; nonOsmExternal=${JSON.stringify(nonOsmExternal)}; failed=${JSON.stringify(loadingFailed.slice(0, 4))}`);

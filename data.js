@@ -1290,3 +1290,80 @@
     U[k] = Object.assign({}, U[k] || {}, add[k]);
   });
 })();
+
+/* Real OpenStreetMap facility lookup, Google Maps map/directions and privacy disclosures (en / rm / ur) */
+(function () {
+  'use strict';
+  var DATA = window.HB_DATA;
+  var U = DATA.UI;
+  var add = {
+    privacy: {
+      en: 'Your health details stay on this device and are not shared. Optional location coordinates are sent only to OpenStreetMap (Overpass lookup and map tiles) and Google Maps for the map and nearby facilities you request; our code does not store or log them. Voice uses the browser\'s speech recognition, which may send audio to the browser vendor\'s service.',
+      rm: 'Aap ki sehat ki maloomat isi device par rehti hai aur kisi ke sath share nahi hoti. Location ke coordinates sirf OpenStreetMap (Overpass lookup aur map tiles) aur Google Maps ko bheje jate hain taake aap ka manga hua naqsha aur qareebi facilities mil sakein; hamara code unhein save ya log nahi karta. Voice browser ki speech recognition use karti hai, jo audio browser banane wale ki service par bhej sakti hai.',
+      ur: 'آپ کی صحت کی معلومات اسی ڈیوائس پر رہتی ہے اور کسی کے ساتھ شیئر نہیں ہوتیں۔ اختیاری لوکیشن کوآرڈینیٹس صرف OpenStreetMap (Overpass تلاش اور نقشہ ٹائلز) اور Google Maps کو بھیجے جاتے ہیں تاکہ آپ کا مطلوبہ نقشہ اور قریبی سہولتیں مل سکیں؛ ہمارا کوڈ انہیں محفوظ یا لاگ نہیں کرتا۔ وائس براؤزر کی اسپیچ ریکگنیشن استعمال کرتی ہے، جو آڈیو براؤزر کمپنی کی سروس پر بھیج سکتی ہے۔'
+    },
+    locDesc: {
+      en: 'Detect GPS, type a city, or pick a demo area to centre the map. When online, the app looks up real nearby facilities on OpenStreetMap (one lookup per location, coordinates only); if that fails or is empty, labelled demo facility entries are shown instead. Your location stays in memory for this session only and is shared only with the map and facility services you request.',
+      rm: 'GPS detect karein, shehar likhein ya demo ilaqa chunein taake naqsha us area par ho. Online hone par app OpenStreetMap par asli qareebi facilities dhoondti hai (har location ke liye ek lookup, sirf coordinates); agar ye fail ho ya khali ho to labelled demo facility entries dikhayi jati hain. Aap ki location sirf isi session ke liye memory mein rehti hai aur sirf un map aur facility services ke sath share hoti hai jo aap mangte hain.',
+      ur: 'GPS تلاش کریں، شہر لکھیں یا ڈیمو علاقہ منتخب کریں تاکہ نقشہ اسی علاقے پر ہو۔ آن لائن ہونے پر ایپ OpenStreetMap سے اصل قریبی سہولتیں ڈھونڈتی ہے (ہر لوکیشن کے لیے ایک تلاش، صرف کوآرڈینیٹس)؛ اگر یہ ناکام ہو یا خالی ہو تو لیبل والے ڈیمو سہولت اندراجات دکھائے جاتے ہیں۔ آپ کی لوکیشن صرف اسی سیشن کے لیے میموری میں رہتی ہے اور صرف ان نقشہ اور سہولت سروسز کے ساتھ شیئر ہوتی ہے جو آپ طلب کرتے ہیں۔'
+    },
+    locCityOk: {
+      en: 'Map centred on {city}. When online, nearby facilities come from OpenStreetMap; demo data is used only as a labelled fallback.',
+      rm: 'Naqsha {city} par markaz hai. Online hone par qareebi facilities OpenStreetMap se aati hain; demo data sirf labelled fallback ke tor par use hota hai.',
+      ur: 'نقشہ {city} پر مرکوز ہے۔ آن لائن ہونے پر قریبی سہولتیں OpenStreetMap سے آتی ہیں؛ ڈیمو ڈیٹا صرف لیبل والے متبادل کے طور پر استعمال ہوتا ہے۔'
+    },
+    locGpsFar: {
+      en: 'Location detected, but it is not near any demo area. The map is centred on your position and nearby facilities are looked up on OpenStreetMap; if the lookup fails, ask locally or use the search links below (results are not verified).',
+      rm: 'Location mil gayi, lekin ye kisi demo ilaqe ke qareeb nahi hai. Naqsha aap ki jagah par markaz hai aur qareebi facilities OpenStreetMap par dhoondi jati hain; agar lookup fail ho to mahalay se poochein ya neeche diye search links istemal karein (nateeje verify nahi hain).',
+      ur: 'لوکیشن مل گئی، لیکن یہ کسی ڈیمو علاقے کے قریب نہیں۔ نقشہ آپ کی جگہ پر مرکوز ہے اور قریبی سہولتیں OpenStreetMap پر ڈھونڈی جاتی ہیں؛ اگر تلاش ناکام ہو تو مقامی طور پر پوچھیں یا نیچے دیے تلاش کے لنک استعمال کریں (نتائج کی تصدیق نہیں ہوتی)۔'
+    },
+    mapTabGoogle: { en: 'Google Maps', rm: 'Google Maps', ur: 'Google Maps' },
+    mapTabOsm: { en: 'OpenStreetMap', rm: 'OpenStreetMap', ur: 'OpenStreetMap' },
+    mapGoogleFallbackNote: {
+      en: 'Google Maps did not load, so the OpenStreetMap map is shown instead.',
+      rm: 'Google Maps load nahi hua, is liye OpenStreetMap ka naqsha dikhaya ja raha hai.',
+      ur: 'Google Maps لوڈ نہیں ہوا، اس لیے OpenStreetMap کا نقشہ دکھایا جا رہا ہے۔'
+    },
+    nearRealLoading: {
+      en: 'Looking up real nearby facilities on OpenStreetMap…',
+      rm: 'OpenStreetMap par asli qareebi facilities dhoondi ja rahi hain…',
+      ur: 'OpenStreetMap پر اصل قریبی سہولتیں ڈھونڈی جا رہی ہیں…'
+    },
+    facilityDataSourceOsm: {
+      en: 'Facility data: OpenStreetMap contributors',
+      rm: 'Facility data: OpenStreetMap contributors',
+      ur: 'سہولت ڈیٹا: OpenStreetMap contributors'
+    },
+    realFacilityNote: {
+      en: 'Real OpenStreetMap data may be incomplete or out of date. Verify before travelling.',
+      rm: 'Asli OpenStreetMap data adhoora ya purana ho sakta hai. Safar se pehle tasdeeq karein.',
+      ur: 'اصل OpenStreetMap ڈیٹا ادھورا یا پرانا ہو سکتا ہے۔ سفر سے پہلے تصدیق کریں۔'
+    },
+    facilityAreaReal: {
+      en: 'approx. {km} km straight-line from the selected point',
+      rm: 'chuni gayi jagah se taqreeban {km} km seedha faasla',
+      ur: 'منتخب جگہ سے تقریباً {km} کلومیٹر سیدھا فاصلہ'
+    },
+    osmHours: {
+      en: 'OSM hours: {hours}',
+      rm: 'OSM hours: {hours}',
+      ur: 'OSM اوقات: {hours}'
+    },
+    directions: { en: 'Directions', rm: 'Directions', ur: 'راستہ دیکھیں' },
+    facilityForReal: {
+      en: 'Real facilities near {place} (OpenStreetMap)',
+      rm: '{place} ke qareeb asli facilities (OpenStreetMap)',
+      ur: '{place} کے قریب اصل سہولتیں (OpenStreetMap)'
+    },
+    facType_bhu: { en: 'BHU', rm: 'BHU', ur: 'BHU' },
+    facType_rhc: { en: 'RHC', rm: 'RHC', ur: 'RHC' },
+    facType_thq: { en: 'THQ', rm: 'THQ', ur: 'THQ' },
+    facType_dhq: { en: 'DHQ', rm: 'DHQ', ur: 'DHQ' },
+    facType_hospital: { en: 'Hospital', rm: 'Hospital', ur: 'ہسپتال' },
+    facType_clinic: { en: 'Clinic', rm: 'Clinic', ur: 'کلینک' },
+    facType_doctor: { en: 'Doctor\'s clinic', rm: 'Doctor clinic', ur: 'ڈاکٹر کلینک' }
+  };
+  Object.keys(add).forEach(function (k) {
+    U[k] = Object.assign({}, U[k] || {}, add[k]);
+  });
+})();
