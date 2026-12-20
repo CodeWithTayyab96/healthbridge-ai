@@ -243,7 +243,7 @@ async function main() {
 
     // ---------- P9: neutral home, no default city, no external requests before location ----------
     {
-      const st = await ev(`({hasMap: !!document.getElementById('mapFrame'), iframes: document.querySelectorAll('iframe').length, empty: document.getElementById('locEmpty') ? document.getElementById('locEmpty').innerText : '', status: document.getElementById('locStatus').innerText, cityVal: document.getElementById('cityInput').value, loc: HB_APP.state.location})`);
+      const st = await ev(`({hasMap: !!document.getElementById('tileMap'), iframes: document.querySelectorAll('iframe').length, empty: document.getElementById('locEmpty') ? document.getElementById('locEmpty').innerText : '', status: document.getElementById('locStatus').innerText, cityVal: document.getElementById('cityInput').value, loc: HB_APP.state.location})`);
       const external = requests.filter(u => !u.startsWith(ORIGIN) && !u.startsWith('data:') && !u.startsWith('about:'));
       const pass = !st.hasMap && st.iframes === 0 && st.empty.length > 20 && st.status === '' && st.cityVal === '' && st.loc === null && external.length === 0;
       record('Home starts with a neutral empty location state (no default city, no map iframe, no external requests)', pass, JSON.stringify(st) + ` external=${JSON.stringify(external)}`);
@@ -288,21 +288,21 @@ async function main() {
       const r = await ev(`(async function(){
         const inp = document.getElementById('cityInput'); inp.value = 'Larkana'; document.getElementById('cityUpdateBtn').click();
         await new Promise(r => setTimeout(r, 200));
-        const lark = { st: document.getElementById('locStatus').innerText, frame: document.getElementById('mapFrame') ? document.getElementById('mapFrame').src : null, place: document.getElementById('nearPlace').innerText, bhu: document.getElementById('nearBhu').innerText, rhc: document.getElementById('nearRhc').innerText, hosp: document.getElementById('nearHosp').innerText, hours: document.getElementById('nearBhuHours').innerText, demo: document.getElementById('nearDemoTag').innerText, bhuLink: document.getElementById('mapBhuLink').href, hospLink: document.getElementById('mapHospLink').href, iframes: document.querySelectorAll('iframe').length, sel: document.getElementById('areaSelect').value };
+        const lark = { st: document.getElementById('locStatus').innerText, frame: document.getElementById('tileMap') ? document.getElementById('tileMap').getAttribute('data-lat') + ',' + document.getElementById('tileMap').getAttribute('data-lon') : null, place: document.getElementById('nearPlace').innerText, bhu: document.getElementById('nearBhu').innerText, rhc: document.getElementById('nearRhc').innerText, hosp: document.getElementById('nearHosp').innerText, hours: document.getElementById('nearBhuHours').innerText, demo: document.getElementById('nearDemoTag').innerText, bhuLink: document.getElementById('mapBhuLink').href, hospLink: document.getElementById('mapHospLink').href, iframes: document.querySelectorAll('iframe').length, sel: document.getElementById('areaSelect').value };
         inp.value = 'faisalabad'; document.getElementById('cityUpdateBtn').click();
         await new Promise(r => setTimeout(r, 200));
-        const fsd = { frame: document.getElementById('mapFrame').src, place: document.getElementById('nearPlace').innerText, bhu: document.getElementById('nearBhu').innerText, hosp: document.getElementById('nearHosp').innerText, sel: document.getElementById('areaSelect').value };
+        const fsd = { frame: document.getElementById('tileMap').getAttribute('data-lat') + ',' + document.getElementById('tileMap').getAttribute('data-lon'), place: document.getElementById('nearPlace').innerText, bhu: document.getElementById('nearBhu').innerText, hosp: document.getElementById('nearHosp').innerText, sel: document.getElementById('areaSelect').value };
         inp.value = 'Atlantis'; document.getElementById('cityUpdateBtn').click();
         await new Promise(r => setTimeout(r, 200));
-        const unk = { st: document.getElementById('locStatus').innerText, stCls: document.getElementById('locStatus').className, hasFrame: !!document.getElementById('mapFrame'), iframes: document.querySelectorAll('iframe').length, place: document.getElementById('nearPlace').innerText, generic: document.getElementById('nearGeneric') ? document.getElementById('nearGeneric').innerText : '', hasBhu: !!document.getElementById('nearBhu'), bhuLink: document.getElementById('mapBhuLink').href, hospLink: document.getElementById('mapHospLink').href, demo: !!document.getElementById('nearDemoTag'), sel: document.getElementById('areaSelect').value, loc: HB_APP.state.location };
+        const unk = { st: document.getElementById('locStatus').innerText, stCls: document.getElementById('locStatus').className, hasFrame: !!document.getElementById('tileMap'), iframes: document.querySelectorAll('iframe').length, place: document.getElementById('nearPlace').innerText, generic: document.getElementById('nearGeneric') ? document.getElementById('nearGeneric').innerText : '', hasBhu: !!document.getElementById('nearBhu'), bhuLink: document.getElementById('mapBhuLink').href, hospLink: document.getElementById('mapHospLink').href, demo: !!document.getElementById('nearDemoTag'), sel: document.getElementById('areaSelect').value, loc: HB_APP.state.location };
         inp.value = '   '; document.getElementById('cityUpdateBtn').click();
         await new Promise(r => setTimeout(r, 150));
         const empty = document.getElementById('locStatus').innerText;
         return { lark, fsd, unk, empty };
       })()`);
       const l = r.lark;
-      const larkOk = l.st.includes('Larkana') && l.frame && l.frame.includes('openstreetmap.org/export/embed') && l.frame.includes('marker=27.55900,68.21200') && l.iframes === 1 && l.place.includes('Larkana') && /BHU/.test(l.bhu) && /km/.test(l.bhu) && /RHC/.test(l.rhc) && /km/.test(l.rhc) && /THQ/.test(l.hosp) && /km/.test(l.hosp) && /Demo hours/.test(l.hours) && /Demo facility data/i.test(l.demo) && l.bhuLink.includes('Larkana') && l.hospLink.includes('Larkana') && l.sel === 'larkana';
-      const fsdOk = r.fsd.frame !== l.frame && r.fsd.frame.includes('marker=31.41870,73.07910') && r.fsd.place.includes('Faisalabad') && r.fsd.bhu.includes('Faisalabad') && r.fsd.hosp.includes('DHQ') && r.fsd.sel === 'faisalabad';
+      const larkOk = l.st.includes('Larkana') && l.frame && l.frame === '27.55900,68.21200' && l.iframes === 0 && l.place.includes('Larkana') && /BHU/.test(l.bhu) && /km/.test(l.bhu) && /RHC/.test(l.rhc) && /km/.test(l.rhc) && /THQ/.test(l.hosp) && /km/.test(l.hosp) && /Demo hours/.test(l.hours) && /Demo facility data/i.test(l.demo) && l.bhuLink.includes('Larkana') && l.hospLink.includes('Larkana') && l.sel === 'larkana';
+      const fsdOk = r.fsd.frame === '31.41870,73.07910' && r.fsd.place.includes('Faisalabad') && r.fsd.bhu.includes('Faisalabad') && r.fsd.hosp.includes('DHQ') && r.fsd.sel === 'faisalabad';
       const km = (t) => { const m = /approx\.?\s*([0-9.]+)\s*km|([0-9.]+)\s*km/i.exec(t); return m ? parseFloat(m[1] || m[2]) : NaN; };
       const localKm = [km(l.bhu), km(l.rhc), km(l.hosp), km(r.fsd.bhu), km(r.fsd.hosp)];
       const unkOk = r.unk.st.includes('Atlantis') && r.unk.stCls.includes('is-error') && r.unk.hasFrame === false && r.unk.iframes === 0 && r.unk.place.includes('Atlantis') && /Nearest BHU \/ RHC/.test(r.unk.generic) && r.unk.hasBhu === false && r.unk.bhuLink.toLowerCase().includes('atlantis') && r.unk.hospLink.toLowerCase().includes('atlantis') && r.unk.demo === false && r.unk.sel === '' && r.unk.loc.kind === 'unknown';
@@ -315,9 +315,9 @@ async function main() {
         T.fakeGeo('ok');
         document.getElementById('gpsBtn').click();
         await new Promise(r => setTimeout(r, 350));
-        return { st: document.getElementById('locStatus').innerText, frame: document.getElementById('mapFrame').src, place: document.getElementById('nearPlace').innerText, bhu: document.getElementById('nearBhu').innerText, loc: { kind: HB_APP.state.location.kind, lat: HB_APP.state.location.lat, lon: HB_APP.state.location.lon, cityId: HB_APP.state.location.cityId }, btnDisabled: document.getElementById('gpsBtn').disabled };
+        return { st: document.getElementById('locStatus').innerText, frame: document.getElementById('tileMap').getAttribute('data-lat') + ',' + document.getElementById('tileMap').getAttribute('data-lon'), place: document.getElementById('nearPlace').innerText, bhu: document.getElementById('nearBhu').innerText, loc: { kind: HB_APP.state.location.kind, lat: HB_APP.state.location.lat, lon: HB_APP.state.location.lon, cityId: HB_APP.state.location.cityId }, btnDisabled: document.getElementById('gpsBtn').disabled };
       })()`);
-      const pass = r.loc.kind === 'gps' && r.loc.lat === 27.56 && r.loc.lon === 68.21 && r.loc.cityId === 'larkana' && r.st.includes('Larkana') && /Location detected/.test(r.st) && r.frame.includes('marker=27.56000,68.21000') && r.place.includes('Near Larkana') && /km/.test(r.bhu) && r.btnDisabled === false;
+      const pass = r.loc.kind === 'gps' && r.loc.lat === 27.56 && r.loc.lon === 68.21 && r.loc.cityId === 'larkana' && r.st.includes('Larkana') && /Location detected/.test(r.st) && r.frame === '27.56000,68.21000' && r.place.includes('Near Larkana') && /km/.test(r.bhu) && r.btnDisabled === false;
       record('GPS success: localized status, map centred on coordinates, nearest facility text with approx km, nearest city label', pass, JSON.stringify(r).slice(0, 600));
     }
     // ---------- P13 + P14: GPS denied / timeout + manual city still works ----------
@@ -333,10 +333,10 @@ async function main() {
         const timeout = { st: document.getElementById('locStatus').innerText, cls: document.getElementById('locStatus').className };
         const inp = document.getElementById('cityInput'); inp.value = 'Multan'; document.getElementById('cityUpdateBtn').click();
         await new Promise(r => setTimeout(r, 200));
-        const manual = { st: document.getElementById('locStatus').innerText, frame: document.getElementById('mapFrame').src, place: document.getElementById('nearPlace').innerText };
+        const manual = { st: document.getElementById('locStatus').innerText, frame: document.getElementById('tileMap').getAttribute('data-lat') + ',' + document.getElementById('tileMap').getAttribute('data-lon'), place: document.getElementById('nearPlace').innerText };
         return { denied, timeout, manual };
       })()`);
-      const pass = /permission/i.test(r.denied.st) && /Allow/.test(r.denied.st) && r.denied.cls.includes('is-error') && r.denied.btnDisabled === false && /too long/i.test(r.timeout.st) && r.timeout.cls.includes('is-error') && r.manual.st.includes('Multan') && r.manual.frame.includes('marker=30.15750,71.52490') && r.manual.place.includes('Multan');
+      const pass = /permission/i.test(r.denied.st) && /Allow/.test(r.denied.st) && r.denied.cls.includes('is-error') && r.denied.btnDisabled === false && /too long/i.test(r.timeout.st) && r.timeout.cls.includes('is-error') && r.manual.st.includes('Multan') && r.manual.frame === '30.15750,71.52490' && r.manual.place.includes('Multan');
       record('GPS denied and timeout show localized messages; manual city entry still updates the map', pass, JSON.stringify(r).slice(0, 700));
     }
     // ---------- P16: city used in the result facility card (Yellow, Larkana) ----------

@@ -226,6 +226,22 @@ html[dir="rtl"] .emergency-btn { font-size: 0.88rem; padding: 6px 10px; }
 }
 .map-wrap { margin-top: 10px; border: 1.5px solid var(--line); border-radius: var(--radius); overflow: hidden; background: #e8e4da; }
 .map-frame { display: block; width: 100%; height: 190px; border: 0; }
+/* Tile-based map: centred town/street view at any viewport width, with the pin exactly on the chosen point. */
+.tilemap { position: relative; width: 100%; height: 190px; margin-top: 10px; overflow: hidden; border: 1.5px solid var(--line); border-radius: var(--radius); background: #e8e4da; }
+.osmtile { position: absolute; width: 256px; height: 256px; max-width: none; pointer-events: none; }
+.tilemap-pin {
+  position: absolute; left: 50%; top: 50%; width: 22px; height: 22px;
+  background: var(--teal); border: 3px solid #fff; border-radius: 50% 50% 50% 0;
+  box-shadow: 0 2px 5px rgba(0,0,0,.35);
+  transform: translate(-50%, -100%) rotate(-45deg);
+}
+.tilemap-attrib {
+  position: absolute; right: 4px; bottom: 3px; z-index: 2;
+  padding: 1px 5px; border-radius: 4px; background: rgba(255,255,255,.86);
+  font-size: 0.66rem; color: #444;
+}
+.tilemap-attrib a { color: #14577a; }
+@media (min-width: 720px) { .tilemap { height: 240px; } }
 .map-offline {
   margin-top: 10px; padding: 10px 12px; border-radius: var(--radius);
   background: var(--amber-bg); border: 1.5px dashed var(--amber-line); color: var(--amber-ink); font-size: 0.85rem; font-weight: 600;

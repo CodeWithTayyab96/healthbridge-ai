@@ -773,12 +773,42 @@
     return all.filter(function (f) { return f.kind === 'hosp'; });
   }
 
-  /* OpenStreetMap embed URL: bbox = minlon,minlat,maxlon,maxlat around the point (~9 km x 7.5 km, town zoom)
-   * and marker = lat,lon at the centre. */
-  function mapEmbedSrc(lat, lon) {
-    var dLon = 0.045, dLat = 0.034;
-    var bbox = [lon - dLon, lat - dLat, lon + dLon, lat + dLat].map(function (v) { return v.toFixed(5); }).join(',');
-    return 'https://www.openstreetmap.org/export/embed.html?bbox=' + bbox + '&layer=mapnik&marker=' + lat.toFixed(5) + ',' + lon.toFixed(5);
+  /* Deterministic map: a 3x3 grid of ordinary OpenStreetMap PNG tiles at zoom 14 (~town/street detail),
+   * positioned so the exact chosen point sits at the centre with a pin on top. No iframe: OSM's
+   * export/embed.html has no viewport meta and lays out at ~980 CSS px inside a mobile iframe, which
+   * renders the pin clipped at the top edge and leaves most of the frame blank. This works at any
+   * viewport width, uses no library, and degrades to the beige background + text + links offline. */
+  var MAP_TILE_ZOOM = 14;
+  function lonToTileX(lon, z) { return (Number(lon) + 180) / 360 * Math.pow(2, z); }
+  function latToTileY(lat, z) {
+    var r = Number(lat) * Math.PI / 180;
+    return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * Math.pow(2, z);
+  }
+  function cssOffset(base, px) {
+    var v = Math.round(px);
+    return v < 0 ? ('calc(' + base + ' - ' + (-v) + 'px)') : ('calc(' + base + ' + ' + v + 'px)');
+  }
+  function tileMapHtml(lat, lon, place) {
+    var z = MAP_TILE_ZOOM, n = Math.pow(2, z);
+    var xf = lonToTileX(lon, z), yf = latToTileY(lat, z);
+    var xc = Math.floor(xf), yc = Math.floor(yf);
+    var px = (xf - xc) * 256, py = (yf - yc) * 256;
+    var tiles = [];
+    for (var dy = -1; dy <= 1; dy++) {
+      for (var dx = -1; dx <= 1; dx++) {
+        var tx = xc + dx, ty = yc + dy;
+        if (ty < 0 || ty >= n) continue;
+        tx = ((tx % n) + n) % n;
+        var left = cssOffset('50%', dx * 256 - px);
+        var top = cssOffset('50%', dy * 256 - py);
+        tiles.push('<img class="osmtile" src="https://tile.openstreetmap.org/' + z + '/' + tx + '/' + ty + '.png" width="256" height="256" alt="" referrerpolicy="no-referrer" style="left:' + left + ';top:' + top + '">');
+      }
+    }
+    return '<div class="tilemap" id="tileMap" role="img" data-lat="' + esc(lat.toFixed(5)) + '" data-lon="' + esc(lon.toFixed(5)) + '" aria-label="' + esc(fillTemplate(ui('mapTitle'), { place: place })) + '">' +
+      tiles.join('') +
+      '<span class="tilemap-pin" aria-hidden="true"></span>' +
+      '<span class="tilemap-attrib">\u00A9 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></span>' +
+      '</div>';
   }
 
   /* Plain OpenStreetMap link (same coordinates, zoom 14) shown beside the map as a reliable fallback
@@ -858,7 +888,7 @@
     var hasCoords = ((loc.kind === 'gps' || loc.kind === 'city') && typeof loc.lat === 'number' && typeof loc.lon === 'number' && isFinite(loc.lat) && isFinite(loc.lon));
     if (hasCoords) {
       if (isOnline()) {
-        h.push('<div class="map-wrap"><iframe class="map-frame" id="mapFrame" referrerpolicy="no-referrer" title="' + esc(fillTemplate(ui('mapTitle'), { place: place })) + '" src="' + esc(mapEmbedSrc(loc.lat, loc.lon)) + '"></iframe></div>');
+        h.push(tileMapHtml(loc.lat, loc.lon, place));
       } else {
         h.push('<p class="map-offline" id="mapOffline">' + esc(ui('mapOffline')) + '</p>');
       }

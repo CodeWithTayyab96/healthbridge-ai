@@ -91,8 +91,13 @@ window.T = {
   async langRun(text, a, lang) { if (lang) { this.lang(lang); await new Promise(r => setTimeout(r, 180)); } return this.run(text, a); },
   match(text) { return HB_APP.matchSymptoms(text).tags; },
   map() {
-    const f = document.getElementById('mapFrame'), o = document.getElementById('mapOpenLink');
-    return { src: f ? f.getAttribute('src') : null, open: o ? o.getAttribute('href') : null, near: document.getElementById('nearBhu') ? document.getElementById('nearBhu').innerText : '' };
+    const el = document.getElementById('tileMap'), o = document.getElementById('mapOpenLink');
+    return {
+      lat: el ? el.getAttribute('data-lat') : null, lon: el ? el.getAttribute('data-lon') : null,
+      tiles: el ? Array.from(el.querySelectorAll('.osmtile')).map(i => i.getAttribute('src')) : [],
+      pin: !!(el && el.querySelector('.tilemap-pin')), attrib: !!(el && el.querySelector('.tilemap-attrib a')),
+      open: o ? o.getAttribute('href') : null
+    };
   }
 };
 true;
@@ -170,21 +175,22 @@ async function main() {
       out.gps = T.map();
       return out;
     })()`);
-    function checkMap(name, m, expLat, expLon) {
-      const u = new URL(m.src);
-      const bbox = u.searchParams.get('bbox').split(',').map(Number);
-      const marker = u.searchParams.get('marker').split(',').map(Number);
-      const dLon = bbox[2] - bbox[0], dLat = bbox[3] - bbox[1];
+    function tileXY(lat, lon, z) {
+      const n = Math.pow(2, z), r = lat * Math.PI / 180;
+      return [Math.floor((lon + 180) / 360 * n), Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n)];
+    }
+    function checkMap(m, expLat, expLon) {
       const issue = [];
-      if (u.pathname !== '/export/embed.html' || u.searchParams.get('layer') !== 'mapnik') issue.push('url');
-      if (Math.abs(bbox[0] - (expLon - 0.045)) > 0.001 || Math.abs(bbox[2] - (expLon + 0.045)) > 0.001 || Math.abs(bbox[1] - (expLat - 0.034)) > 0.001 || Math.abs(bbox[3] - (expLat + 0.034)) > 0.001) issue.push('bbox centre');
-      if (!(dLon > 0.08 && dLon < 0.1 && dLat > 0.06 && dLat < 0.08)) issue.push('delta ' + dLon + '/' + dLat);
-      if (Math.abs(marker[0] - expLat) > 0.001 || Math.abs(marker[1] - expLon) > 0.001) issue.push('marker');
+      if (m.lat !== expLat.toFixed(5) || m.lon !== expLon.toFixed(5)) issue.push('centre ' + m.lat + ',' + m.lon);
+      const [x, y] = tileXY(expLat, expLon, 14);
+      if (!m.tiles.includes('https://tile.openstreetmap.org/14/' + x + '/' + y + '.png')) issue.push('centre tile');
+      if (m.tiles.length !== 9) issue.push('tile count ' + m.tiles.length);
+      if (!m.pin || !m.attrib) issue.push('pin/attribution');
       if (!m.open || !m.open.includes('#map=14/' + expLat.toFixed(5) + '/' + expLon.toFixed(5)) || !m.open.includes('mlat=' + expLat.toFixed(5))) issue.push('fallback link');
       return issue;
     }
-    const issues = [].concat(checkMap('larkana', r.larkana, 27.5590, 68.2120), checkMap('faisalabad', r.faisalabad, 31.4187, 73.0791), checkMap('quetta', r.quetta, 30.1798, 66.9750), checkMap('gps', r.gps, 27.56, 68.21));
-    record('Map embed URL: bbox = minlon,minlat,maxlon,maxlat ~9 km x 7.5 km around Larkana, Faisalabad, Quetta and a GPS fix; marker = lat,lon at the centre; an OpenStreetMap zoom-14 fallback link is shown beside the map', issues.length === 0, JSON.stringify({ issues, larkana: r.larkana.src }).slice(0, 450));
+    const issues = [].concat(checkMap(r.larkana, 27.5590, 68.2120), checkMap(r.faisalabad, 31.4187, 73.0791), checkMap(r.quetta, 30.1798, 66.9750), checkMap(r.gps, 27.56, 68.21));
+    record('Map: 9 OpenStreetMap tiles at zoom 14 with the centre tile at Larkana / Faisalabad / Quetta / a GPS fix, pin and attribution centred on the chosen point, plus a zoom-14 OpenStreetMap fallback link (no fragile mobile iframe)', issues.length === 0, JSON.stringify({ issues, larkana: { lat: r.larkana.lat, lon: r.larkana.lon, tiles: r.larkana.tiles.length, pin: r.larkana.pin, open: r.larkana.open } }).slice(0, 500));
   } catch (e) { record('map URL', false, e.message); }
 
   // ---------- 4: print stylesheet report-only + print-to-PDF ----------

@@ -99,9 +99,10 @@ window.T = {
   },
   near() {
     const g = id => { const el = document.getElementById(id); return el ? el.innerText : ''; };
-    const f = document.getElementById('mapFrame');
+    const f = document.getElementById('tileMap');
     return {
-      frame: f ? f.src : null, iframes: document.querySelectorAll('iframe').length,
+      frame: f ? (f.getAttribute('data-lat') + ',' + f.getAttribute('data-lon')) : null,
+      tiles: f ? f.querySelectorAll('.osmtile').length : 0, iframes: document.querySelectorAll('iframe').length,
       status: document.getElementById('locStatus').innerText, statusCls: document.getElementById('locStatus').className,
       place: g('nearPlace'), bhu: g('nearBhu'), rhc: g('nearRhc'), hosp: g('nearHosp'),
       hours: g('nearBhuHours'), note: g('nearAreaNote'), demo: g('nearDemoTag'), generic: g('nearGeneric'),
@@ -152,7 +153,7 @@ async function main() {
     const r = await ev(`(function(){
       const s = document.getElementById('areaSelect');
       const rect = s.getBoundingClientRect();
-      return { opts: s.options.length, val: s.value, first: s.options[0].innerText, label: document.getElementById('areaLabel').innerText, aria: s.getAttribute('aria-label'), h: Math.round(rect.height), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, loc: HB_APP.state.location, hasFrame: !!document.getElementById('mapFrame') };
+      return { opts: s.options.length, val: s.value, first: s.options[0].innerText, label: document.getElementById('areaLabel').innerText, aria: s.getAttribute('aria-label'), h: Math.round(rect.height), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, loc: HB_APP.state.location, hasFrame: !!document.getElementById('tileMap') };
     })()`);
     const pass = r.opts === 21 && r.val === '' && r.first === 'Select an area (demo list)' && r.label === 'Or pick a demo area' && r.aria === 'Or pick a demo area' && r.h >= 44 && r.sw === r.cw && r.loc === null && r.hasFrame === false;
     record('Area selector on the neutral home: dropdown with 20 demo areas + empty placeholder (nothing pre-selected), localized label, tappable height, no map before a choice, no horizontal scroll at 360px', pass, JSON.stringify(r).slice(0, 400));
@@ -194,7 +195,7 @@ async function main() {
   // ---------- B3: Larkana via dropdown: near box + Yellow result facility card + report ----------
   try {
     const near = await ev(`(async function(){ T.area('larkana'); await T.wait(60); return T.near(); })()`);
-    const nearOk = near.sel === 'larkana' && near.frame.includes('marker=27.55900,68.21200') && near.place.includes('Larkana') && near.bhu.includes('Demo BHU, Larkana (sample)') && near.rhc.includes('Demo RHC, Larkana (sample)') && near.hosp.includes('Demo THQ Hospital, Larkana (sample)') && /Demo hours/.test(near.hours) && /Demo facility data/i.test(near.demo) && !near.far && !near.generic;
+    const nearOk = near.sel === 'larkana' && near.frame === '27.55900,68.21200' && near.place.includes('Larkana') && near.bhu.includes('Demo BHU, Larkana (sample)') && near.rhc.includes('Demo RHC, Larkana (sample)') && near.hosp.includes('Demo THQ Hospital, Larkana (sample)') && /Demo hours/.test(near.hours) && /Demo facility data/i.test(near.demo) && !near.far && !near.generic;
     const kb = kmOf(near.bhu), kr = kmOf(near.rhc), kh = kmOf(near.hosp);
     const noHuge = !/6[0-9][0-9]\s*km|637|656/.test(near.nearText) && kb < 6 && kr < 15 && kh < 7;
     const y = await ev(`T.run('Mujhe 3 din se bukhar hai', {ageGroup:'adult', duration:'over3', severity:'moderate', pregnant:'no'})`);
@@ -212,12 +213,12 @@ async function main() {
   // ---------- B4: Faisalabad via dropdown: DHQ hospital; typed city matches dropdown ----------
   try {
     const fsd = await ev(`(async function(){ T.area('faisalabad'); await T.wait(60); const n = T.near(); const y = await T.run('Mujhe 3 din se bukhar hai', {ageGroup:'adult', duration:'over3', severity:'moderate', pregnant:'no'}); const r = await T.run('seene mein dard hai aur saans mushkil ho rahi hai', {ageGroup:'adult', duration:'today', severity:'mild', pregnant:'no'}); return { n, y, r }; })()`);
-    const nOk = fsd.n.frame.includes('marker=31.41870,73.07910') && fsd.n.bhu.includes('Demo BHU, Faisalabad (sample)') && fsd.n.hosp.includes('Demo DHQ Hospital, Faisalabad (sample)') && kmOf(fsd.n.bhu) < 6 && kmOf(fsd.n.hosp) < 7;
+    const nOk = fsd.n.frame === '31.41870,73.07910' && fsd.n.bhu.includes('Demo BHU, Faisalabad (sample)') && fsd.n.hosp.includes('Demo DHQ Hospital, Faisalabad (sample)') && kmOf(fsd.n.bhu) < 6 && kmOf(fsd.n.hosp) < 7;
     const yOk = fsd.y.risk === 'yellow' && fsd.y.names.every(n => n.includes('Faisalabad')) && fsd.y.areas.every(a => a.includes('Faisalabad') && kmOf(a) > 0 && kmOf(a) < 15);
     const rOk = fsd.r.risk === 'red' && fsd.r.names.length === 1 && fsd.r.names[0].includes('Demo DHQ Hospital, Faisalabad (sample)') && fsd.r.types[0] === 'DHQ' && kmOf(fsd.r.areas[0]) < 7;
     // typed city 'Multan' behaves like selecting Multan in the dropdown
     const typed = await ev(`(async function(){ document.getElementById('resetBtn').click(); T.city('Multan'); await T.wait(60); const n = T.near(); const y = await T.run('Mujhe 3 din se bukhar hai', {ageGroup:'adult', duration:'over3', severity:'moderate', pregnant:'no'}); return { n, y }; })()`);
-    const tOk = typed.n.sel === 'multan' && typed.n.selText === 'Multan' && typed.n.frame.includes('marker=30.15750,71.52490') && typed.n.bhu.includes('Demo BHU, Multan (sample)') && typed.y.names.every(n => n.includes('Multan')) && typed.y.areas.every(a => a.includes('Multan') && kmOf(a) > 0 && kmOf(a) < 15);
+    const tOk = typed.n.sel === 'multan' && typed.n.selText === 'Multan' && typed.n.frame === '30.15750,71.52490' && typed.n.bhu.includes('Demo BHU, Multan (sample)') && typed.y.names.every(n => n.includes('Multan')) && typed.y.areas.every(a => a.includes('Multan') && kmOf(a) > 0 && kmOf(a) < 15);
     record('Faisalabad (dropdown): own demo BHU + RHC + DHQ with small local km in the near box, the Yellow and Red result cards; typed city "Multan" syncs the dropdown and uses the Multan demo facilities', nOk && yOk && rOk && tOk, JSON.stringify({ fsd: { bhu: fsd.n.bhu.slice(0, 60), hosp: fsd.n.hosp.slice(0, 60), rNames: fsd.r.names }, typed: { sel: typed.n.sel, bhu: typed.n.bhu.slice(0, 60), names: typed.y.names } }).slice(0, 700));
   } catch (e) { record('B4 Faisalabad + typed city', false, e.message); }
 
@@ -248,7 +249,7 @@ async function main() {
       const y = await T.run('Mujhe 3 din se bukhar hai', {ageGroup:'adult', duration:'over3', severity:'moderate', pregnant:'no'});
       return { n, y };
     })()`);
-    const nearOk = near.n.loc.kind === 'gps' && near.n.loc.cityId === 'larkana' && near.n.sel === 'larkana' && near.n.frame.includes('marker=27.56000,68.21000') && near.n.place.includes('Near Larkana') && near.n.bhu.includes('Demo BHU, Larkana (sample)') && kmOf(near.n.bhu) < 6 && near.y.risk === 'yellow' && near.y.names.every(x => x.includes('Larkana')) && near.y.areas.every(a => kmOf(a) > 0 && kmOf(a) < 15);
+    const nearOk = near.n.loc.kind === 'gps' && near.n.loc.cityId === 'larkana' && near.n.sel === 'larkana' && near.n.frame === '27.56000,68.21000' && near.n.place.includes('Near Larkana') && near.n.bhu.includes('Demo BHU, Larkana (sample)') && kmOf(near.n.bhu) < 6 && near.y.risk === 'yellow' && near.y.names.every(x => x.includes('Larkana')) && near.y.areas.every(a => kmOf(a) > 0 && kmOf(a) < 15);
     const far = await ev(`(async function(){
       Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: function (ok) { ok({ coords: { latitude: 35.85, longitude: 74.30 } }); } } });
       document.getElementById('gpsBtn').click();
@@ -257,7 +258,7 @@ async function main() {
       const y = await T.run('Mujhe 3 din se bukhar hai', {ageGroup:'adult', duration:'over3', severity:'moderate', pregnant:'no'});
       return { n, y };
     })()`);   // Hunza area: nearest demo city is Islamabad, over 250 km away
-    const farOk = far.n.loc.kind === 'gps' && far.n.loc.cityId === null && far.n.sel === '' && far.n.frame !== null && /mapnik/.test(far.n.frame) && far.n.place.includes('Your location') && /not near any demo area/i.test(far.n.status) && /Nearest BHU \/ RHC/.test(far.n.generic) && !far.n.bhu && !far.n.hosp && !/km/.test(far.n.nearText) && far.n.bhuLink.toLowerCase().includes('your%20location') && far.y.risk === 'yellow' && far.y.names.every(x => !/Demo /.test(x)) && far.y.areas.every(a => !/km/i.test(a));
+    const farOk = far.n.loc.kind === 'gps' && far.n.loc.cityId === null && far.n.sel === '' && far.n.frame === '35.85000,74.30000' && far.n.tiles === 9 && far.n.place.includes('Your location') && /not near any demo area/i.test(far.n.status) && /Nearest BHU \/ RHC/.test(far.n.generic) && !far.n.bhu && !far.n.hosp && !/km/.test(far.n.nearText) && far.n.bhuLink.toLowerCase().includes('your%20location') && far.y.risk === 'yellow' && far.y.names.every(x => !/Demo /.test(x)) && far.y.areas.every(a => !/km/i.test(a));
     record('GPS near Larkana: uses the Larkana demo area (dropdown synced, "Near Larkana", small local km, result card Larkana). GPS far from every demo city (Hunza): map on the real position, honest "not near any demo area" status, generic nearest BHU/RHC wording, no fake distance, no demo facility names', nearOk && farOk, JSON.stringify({ near: { loc: near.n.loc, place: near.n.place, bhu: near.n.bhu.slice(0, 60), names: near.y.names }, far: { loc: far.n.loc, place: far.n.place, status: far.n.status.slice(0, 70), generic: far.n.generic.slice(0, 50), yNames: far.y.names, yAreas: far.y.areas.map(a => a.slice(0, 30)) } }).slice(0, 900));
   } catch (e) { record('B6 GPS', false, e.message); }
 
@@ -270,7 +271,7 @@ async function main() {
       const afterSwitch = { hidden: document.getElementById('resultSection').hidden, stale: !document.getElementById('staleNotice').hidden, sel: document.getElementById('areaSelect').value, place: T.near().place, bhu: T.near().bhu };
       const y2 = await T.run('Mujhe 3 din se bukhar hai', {ageGroup:'adult', duration:'over3', severity:'moderate', pregnant:'no'});
       T.area(''); await T.wait(60);
-      const cleared = { loc: HB_APP.state.location, hidden: document.getElementById('resultSection').hidden, hasFrame: !!document.getElementById('mapFrame'), empty: document.getElementById('locEmpty') ? document.getElementById('locEmpty').innerText.slice(0, 40) : '', stale: !document.getElementById('staleNotice').hidden, sel: document.getElementById('areaSelect').value, status: document.getElementById('locStatus').innerText };
+      const cleared = { loc: HB_APP.state.location, hidden: document.getElementById('resultSection').hidden, hasFrame: !!document.getElementById('tileMap'), empty: document.getElementById('locEmpty') ? document.getElementById('locEmpty').innerText.slice(0, 40) : '', stale: !document.getElementById('staleNotice').hidden, sel: document.getElementById('areaSelect').value, status: document.getElementById('locStatus').innerText };
       return { y1, afterSwitch, y2, cleared };
     })()`);
     const pass = r.y1.risk === 'yellow' && r.y1.names.every(n => n.includes('Lahore')) && r.afterSwitch.hidden && r.afterSwitch.stale && r.afterSwitch.sel === 'quetta' && r.afterSwitch.place.includes('Quetta') && r.afterSwitch.bhu.includes('Demo BHU, Quetta (sample)') && r.y2.risk === 'yellow' && r.y2.names.every(n => n.includes('Quetta')) && r.cleared.loc === null && r.cleared.hidden && r.cleared.hasFrame === false && r.cleared.empty.includes('No area selected yet') && r.cleared.stale && r.cleared.sel === '' && r.cleared.status === '';
