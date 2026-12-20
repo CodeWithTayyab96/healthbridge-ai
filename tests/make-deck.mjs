@@ -81,22 +81,22 @@ const DECK_HTML = `<!DOCTYPE html>
   .gcard p { margin: 0; font-size: 14.6px; line-height: 1.43; color: #2f3f37; }
   .statusline { margin-top: 8px; background: #fff3cf; border: 1.5px dashed #d99a00; border-radius: 10px; padding: 7px 10px; font-size: 13.4px; line-height: 1.4; color: #4d3500; font-weight: 600; }
   .code { font-family: Consolas, "Courier New", monospace; font-size: 0.94em; background: #f0ede2; border-radius: 4px; padding: 0 4px; }
-  .arrowline { margin-top: 8px; font-size: 14.2px; color: #33423a; font-weight: 600; background: #e6f1ea; border-radius: 12px; padding: 7px 14px; }
-  #slide4 .gcard p { font-size: 14px; line-height: 1.38; }
+  .arrowline { margin-top: 6px; font-size: 13.8px; color: #33423a; font-weight: 600; background: #e6f1ea; border-radius: 12px; padding: 6px 14px; }
+  #slide4 .gcard p { font-size: 13.8px; line-height: 1.36; }
   #slide4 .gcard { padding: 11px 15px 10px; }
-  #slide4 .statusline { font-size: 12.9px; line-height: 1.34; padding: 6px 10px; margin-top: 6px; }
+  #slide4 .statusline { font-size: 12.2px; line-height: 1.3; padding: 5px 10px; margin-top: 5px; }
   .arrowline b { color: #0a4229; }
   /* slide 5 */
-  .s5 { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 22px; margin-top: 8px; }
-  ul.safe { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 11px; }
-  ul.safe li { display: flex; gap: 11px; align-items: flex-start; background: #fffdf8; border: 1.5px solid #e2dccd; border-radius: 13px; padding: 11px 14px; font-size: 16px; line-height: 1.42; color: #22312a; }
+  .s5 { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 22px; margin-top: 4px; }
+  ul.safe { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  ul.safe li { display: flex; gap: 10px; align-items: flex-start; background: #fffdf8; border: 1.5px solid #e2dccd; border-radius: 13px; padding: 8px 13px; font-size: 15px; line-height: 1.38; color: #22312a; }
   ul.safe li .mk { flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%; background: #0f5d3a; color: #fff; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; margin-top: 1px; }
   ul.safe li.red { border-color: #e8aaa4; background: #fdecea; }
   ul.safe li.red .mk { background: #b3261e; }
-  .stack { display: flex; flex-direction: column; gap: 11px; }
-  .stack .card { padding: 10px 15px; }
+  .stack { display: flex; flex-direction: column; gap: 8px; }
+  .stack .card { padding: 8px 14px; }
   .stack h4 { margin: 0 0 4px; font-size: 15.5px; color: #0a4229; font-weight: 800; }
-  .stack p { margin: 0; font-size: 13.9px; line-height: 1.42; color: #2f3f37; }
+  .stack p { margin: 0; font-size: 13.2px; line-height: 1.37; color: #2f3f37; }
   .stack .card.road { background: #f3efe4; border-style: dashed; }
   .stack .card.road h4 { color: #8a5300; }
   /* slide 6 */
@@ -195,8 +195,8 @@ const DECK_HTML = `<!DOCTYPE html>
   <div class="grid4">
     <div class="gcard">
       <h3>LLM intake understanding <em>LIVE</em></h3>
-      <p>A serverless endpoint (<span class="code">/api/llm</span>) calls Groq with model <span class="code">openai/gpt-oss-120b</span> (set via <span class="code">LLM_MODEL</span>), temperature 0, strict JSON output and a 6-second timeout. The key is held server-side in <span class="code">GROQ_API_KEY</span>; the browser only calls the same-origin endpoint. It returns symptom tags from the allowed list and a one-sentence "AI understood" summary for the trace.</p>
-      <div class="statusline"><b>Live status, verified 20 Dec 2026:</b> GET <span class="code">/api/llm</span> returns <span class="code">{"configured": true}</span>. Roman Urdu Yellow "do din se jism garam hai aur thakan bohat hai" tags fever + weakness with Fever care first and returns Yellow; Roman Urdu Red returns RED with Call 1122 first. Groq's free tier returned HTTP 429 during testing, so <span class="code">/api/llm</span> makes one bounded retry and returns the reason; the card then says rate-limited in the chosen language and the badge still says Dictionary mode. When Groq answers, validated tags and the "AI understood" summary appear in the trace as before.</div>
+      <p>A serverless endpoint (<span class="code">/api/llm</span>) calls Groq with model <span class="code">openai/gpt-oss-120b</span> (set via <span class="code">LLM_MODEL</span>), then Experiential Labs GPT-6 Luna once if Groq fails when <span class="code">EXPLABS_API_KEY</span> is set; temperature 0, strict JSON output, 4.8-second total budget. Keys are held server-side; the browser only calls the same-origin endpoint. It returns symptom tags from the allowed list and a one-sentence "AI understood" summary for the trace.</p>
+      <div class="statusline"><b>Live status, verified 20 Dec 2026:</b> GET <span class="code">/api/llm</span> returns <span class="code">{"configured":true,"providers":{"groq":true,"experiential":false}}</span>. Roman Urdu Yellow tags fever + weakness with Fever care first and returns Yellow; Roman Urdu Red returns RED with Call 1122 first. Groq's free tier returned HTTP 429 during the final paced run (en/rm summaries succeeded earlier with provider groq), so the endpoint makes one bounded retry and returns the classified reason; the card says rate-limited locally and the badge stays Dictionary mode. The second provider (Experiential GPT-6 Luna) is unit-tested and switches on when the owner pastes <span class="code">EXPLABS_API_KEY</span> in Vercel.</div>
     </div>
     <div class="gcard">
       <h3>Deterministic safety rules <em>NO MODEL CAN OVERRIDE</em></h3>
@@ -207,8 +207,8 @@ const DECK_HTML = `<!DOCTYPE html>
       <p>Guidance comes from 23 guideline passages stored in <span class="code">data.js</span> and scored against the normalised symptom tags. Every Green and Yellow result shows the passage and its source label (for example "WHO home care guidance"). No matching passage means a plain "no matching guidance" message and a Yellow BHU referral &mdash; no invented advice, no statistics.</p>
     </div>
     <div class="gcard">
-      <h3>Offline PWA + dictionary fallback</h3>
-      <p>The app shell is cached by a service worker, so the installed app opens offline after the first load; the cache never holds <span class="code">/api/llm</span> or symptom data. A 32-symptom dictionary in three languages always runs first. Offline, after a timeout, a rate limit or invalid model output, the trace shows "Offline dictionary mode" and triage still completes.</p>
+      <h3>Real OSM facilities + Google Maps</h3>
+      <p>One same-origin <span class="code">/api/facilities</span> lookup per location (Overpass first, Nominatim fallback, 15 km) lists real nearby facilities with honest types, straight-line km, OSM hours only when present, Google Maps Directions and "verify before travelling" attribution. Google Maps embed is lazy with the OSM tile map as fallback tab; demo entries appear only as labelled fallback.</p>
     </div>
   </div>
   <div class="arrowline"><b>One direction only:</b> dictionary intake + validated AI tags &rarr; emergency override &rarr; local guideline match &rarr; risk rules &rarr; guidance &rarr; navigation &rarr; follow-up. The model never picks the risk level, the guidance, the facility or the follow-up.</div>
@@ -229,10 +229,10 @@ const DECK_HTML = `<!DOCTYPE html>
       <li><span class="mk">&check;</span><span><b>Disclaimer on every result, in the selected language:</b> "This is guidance, not medical advice. In emergency, call 1122 or visit hospital immediately."</span></li>
     </ul>
     <div class="stack">
-      <div class="card"><h4>Labelled demo-only parts</h4><p>Facility names, opening hours and distances are invented placeholders for each demo area ("Demo BHU, Larkana (sample)", "Demo facility data"); no real facility is claimed. Cities without demo data get generic nearest BHU / RHC wording and search links, never a fake distance. Follow-up is a simulation of the 6-hour and 24-hour flow &mdash; no real SMS or call is sent, and the card says so.</p></div>
-      <div class="card"><h4>Privacy</h4><p>Symptom details stay in memory on the device; no analytics or tracking. GPS is optional and used only to centre the map this session &mdash; never stored, logged or sent anywhere except the OpenStreetMap tile requests for the map the user sees. When the AI layer runs, that one request's text goes to the model provider only for tags and a short summary.</p></div>
-      <div class="card"><h4>Tested, not assumed</h4><p>12 offline acceptance &middot; 26 endpoint unit &middot; 25 browser AI stub &middot; 18 PWA/UI &middot; 11 voice + send button &middot; 9 installability &middot; 14 agent-card states &middot; 10 area selector &middot; 11 round-2 regression &middot; 13 live checks. All 136 local + 13 live passing on 20 Dec 2026.</p></div>
-      <div class="card road"><h4>Roadmap &mdash; not built yet</h4><p>Family health profiles &middot; Medicine reminders &middot; Offline guidance cards &middot; Real facility data</p></div>
+      <div class="card"><h4>Real data + labelled demo fallback</h4><p>Live nearby facilities come from OpenStreetMap (Overpass primary, Nominatim fallback when Overpass is overloaded) with "Facility data: OpenStreetMap contributors" and "verify before travelling"; hours only when OSM has them, straight-line km, honest Hospital/Clinic labels unless tags say BHU/RHC/THQ/DHQ. Demo entries ("Demo BHU, Larkana (sample)") appear only as labelled fallback; no fake distance. Follow-up is a simulation of the 6-hour and 24-hour flow &mdash; no real SMS or call is sent.</p></div>
+      <div class="card"><h4>Privacy</h4><p>Symptom details stay in memory on the device; no analytics or tracking. GPS is optional: coordinates are never stored or logged by our code and go only to OpenStreetMap (Overpass/Nominatim lookup and map tiles) and Google Maps for the map and nearby facilities requested, as the privacy line says in en/rm/ur. When the AI layer runs, that one request's text goes to the model provider only for tags and a short summary.</p></div>
+      <div class="card"><h4>Tested, not assumed</h4><p>12 offline acceptance &middot; 32 endpoint unit &middot; 25 browser AI stub &middot; 18 PWA/UI &middot; 11 voice + send button &middot; 9 installability &middot; 14 agent-card states &middot; 10 area selector &middot; 11 round-2 regression &middot; 15 upgrades &middot; 13 live checks + 10 upgrade live checks (9 pass; AI summary waits on Groq quota or owner key). All 157 local tests pass on 20 Dec 2026.</p></div>
+      <div class="card road"><h4>Roadmap &mdash; not built yet</h4><p>Family health profiles &middot; Medicine reminders &middot; Offline guidance cards &middot; SMS follow-up for basic phones</p></div>
     </div>
   </div>
   </div>
