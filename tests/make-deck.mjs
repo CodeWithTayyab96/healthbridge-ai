@@ -135,7 +135,7 @@ const DECK_HTML = `<!DOCTYPE html>
       <div class="lvl g"><b>GREEN</b><span>Home care, with what to watch for and the source used</span></div>
       <div class="lvl y"><b>YELLOW</b><span>Visit a BHU or RHC today, with what to carry</span></div>
       <div class="lvl r"><b>RED</b><span>Call 1122 now and go to a THQ or DHQ hospital</span></div>
-      <p class="s1-note">Installable PWA &middot; works offline &middot; GPS + city map &middot; Urdu, Roman Urdu and English &middot; Never diagnoses, never prescribes &middot; Every result shows its source and a disclaimer</p>
+      <p class="s1-note">Installable PWA &middot; works offline &middot; GPS + city / demo-area picker &middot; Urdu, Roman Urdu and English &middot; Never diagnoses, never prescribes &middot; Every result shows its source and a disclaimer</p>
     </div>
   </div>
   </div>
@@ -155,7 +155,7 @@ const DECK_HTML = `<!DOCTYPE html>
   </div>
   <div class="band">
     <p>HealthBridge AI answers one question first: what should I do next? Safe triage, guidance and referral &mdash; not a diagnosis.</p>
-    <small>Built for low-literacy users on cheap Android phones: installable PWA with large tap targets, six symptom chips, voice input in Chrome, a send button beside the text area, three languages, an optional GPS/city map step and a printable formal report &mdash; the full flow works offline after load.</small>
+    <small>Built for low-literacy users on cheap Android phones: installable PWA with large tap targets, six symptom chips, voice input in Chrome, a send button beside the text area, three languages, an optional GPS / city / demo-area picker with local demo BHU, RHC and hospital entries, and a printable formal report &mdash; the full flow works offline after load.</small>
   </div>
   </div>
   <div class="s-foot"><span>HealthBridge AI &middot; live: healthbridge-ai-kappa.vercel.app</span><span>Guidance, not medical advice</span></div>
@@ -226,9 +226,9 @@ const DECK_HTML = `<!DOCTYPE html>
       <li><span class="mk">&check;</span><span><b>Disclaimer on every result, in the selected language:</b> "This is guidance, not medical advice. In emergency, call 1122 or visit hospital immediately."</span></li>
     </ul>
     <div class="stack">
-      <div class="card"><h4>Labelled demo-only parts</h4><p>Facility entries and coordinates are generic placeholders for the Jaranwala / Faisalabad area ("Demo facility data"), so distances from far cities are shown as approximate and labelled. Follow-up is a simulation of the 6-hour and 24-hour flow &mdash; no real SMS or call is sent, and the card says so.</p></div>
+      <div class="card"><h4>Labelled demo-only parts</h4><p>Facility names, opening hours and distances are invented placeholders for each demo area ("Demo BHU, Larkana (sample)", "Demo facility data"); no real facility is claimed. Cities without demo data get generic nearest BHU / RHC wording and search links, never a fake distance. Follow-up is a simulation of the 6-hour and 24-hour flow &mdash; no real SMS or call is sent, and the card says so.</p></div>
       <div class="card"><h4>Privacy</h4><p>Symptom details stay in memory on the device; no analytics or tracking. GPS is optional and used only to centre the map this session &mdash; never stored, logged or sent anywhere except the map embed the user sees. When the AI layer runs, that one request's text goes to the model provider only for tags and a short summary.</p></div>
-      <div class="card"><h4>Tested, not assumed</h4><p>12 offline acceptance tests &middot; 23 endpoint unit tests with a mocked model &middot; 25 browser tests with a stubbed AI endpoint &middot; 18 PWA/UI browser tests &middot; 13 live production checks. All passing on 20 Dec 2026.</p></div>
+      <div class="card"><h4>Tested, not assumed</h4><p>12 offline acceptance &middot; 23 endpoint unit &middot; 25 browser AI stub &middot; 18 PWA/UI &middot; 11 voice + send button &middot; 9 installability &middot; 14 agent-card states &middot; 10 area selector &middot; 13 live production checks. All 122 passing on 20 Dec 2026.</p></div>
       <div class="card road"><h4>Roadmap &mdash; not built yet</h4><p>Family health profiles &middot; Medicine reminders &middot; Offline guidance cards &middot; Real facility data</p></div>
     </div>
   </div>
@@ -250,7 +250,7 @@ const DECK_HTML = `<!DOCTYPE html>
     <div class="cta">
       <div class="k">TRY IT LIVE, ON A PHONE</div>
       <div class="u">healthbridge-ai-kappa.vercel.app</div>
-      <div class="c">Installable PWA &middot; GPS + city map &middot; printable formal report &middot; code: github.com/CodeWithTayyab96/healthbridge-ai</div>
+      <div class="c">Installable PWA &middot; GPS / city / demo-area picker &middot; printable formal report &middot; code: github.com/CodeWithTayyab96/healthbridge-ai</div>
     </div>
     <div class="thanks">Thank you.<small>Muhammad Tayyab Imran &middot; Pak Angels (Aspire Pakistan) Mid Hackathon, December 2026<br>Six agents, the right decision at the right time. Installable PWA that works offline.</small></div>
   </div>
