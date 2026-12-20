@@ -107,7 +107,8 @@ async function main() {
   const health = await httpJson('GET', LIVE + '/api/llm');
   const healthKeys = health.json ? Object.keys(health.json) : [];
   const configured = !!(health.json && health.json.configured === true);
-  record('GET /api/llm -> 200 JSON {"configured": true|false} only, no key material', health.status === 200 && health.json && typeof health.json.configured === 'boolean' && healthKeys.length === 1 && healthKeys[0] === 'configured' && !/gsk_|bearer/i.test(health.text), `status=${health.status}; body=${health.text.slice(0, 60)}; headers content-type=${health.headers.get('content-type')}`);
+  const providerShapeOk = health.json && health.json.providers && typeof health.json.providers.groq === 'boolean' && typeof health.json.providers.experiential === 'boolean' && healthKeys.length === 2 && healthKeys.includes('configured') && healthKeys.includes('providers');
+  record('GET /api/llm -> 200 JSON {configured, providers:{groq,experiential}} booleans only, no key material', health.status === 200 && health.json && typeof health.json.configured === 'boolean' && providerShapeOk && !/gsk_|bearer|api[_-]?key/i.test(health.text), `status=${health.status}; body=${health.text.slice(0, 80)}; headers content-type=${health.headers.get('content-type')}`);
 
   // ---------- 3. POST /api/llm (same-origin, as the browser would) ----------
   const originHeaders = { 'Content-Type': 'application/json', 'Origin': LIVE };
@@ -173,7 +174,7 @@ async function main() {
     // Green
     const g = await ev(`T.run('Halki khansi aur naak band hai kal se', {ageGroup:'adult', duration:'today', severity:'mild', pregnant:'no'})`);
     const gs = await ev(`({fac: T.qa('#resultCard .facility').length, src: T.qa('#resultCard .source-box .source-title').map(e=>e.innerText), g: T.trace().find(s=>s.key==='guidance'), disc: T.resultText().includes('This is guidance, not medical advice')})`);
-    const gModeOk = modeOf(g) === 'llm' || (modeOf(g) === 'dictionary' && (expectedMode === 'dictionary' || !post1.json || post1.json.available === false));
+    const gModeOk = modeOf(g) === 'llm' || (modeOf(g) === 'dictionary' && /Offline dictionary mode/.test(intakeLine(g)));
     record('Live Green case: mild cough + blocked nose, today, mild, adult', g.risk === 'green' && gs.fac === 0 && gs.src.length >= 1 && gs.g.cls.includes('is-done') && gs.disc && gModeOk, `risk=${g.risk}; sources=${JSON.stringify(gs.src)}; facilities=${gs.fac}; ai=${modeOf(g)}; intake="${intakeLine(g).slice(0, 110)}"; ms=${g.ms}`);
 
     // Yellow
