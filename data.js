@@ -19,28 +19,30 @@
    *     Urdu phrases match as substrings of normalised text)
    * ------------------------------------------------------------------ */
   DATA.SYMPTOM_PHRASES = [
-    { tags: ['fever'], phrases: ['fever', 'temperature', 'temp high', 'hot body', 'bukhar', 'bukhaar', 'bukhar hai', 'tez bukhar', 'بخار', 'تیز بخار', 'بخار ہے'] },
+    { tags: ['fever'], phrases: ['fever', 'temperature', 'temp high', 'hot body', 'bukhar', 'bukhaar', 'bukhar hai', 'bukhaar hai', 'bukhar lag', 'tez bukhar', 'tapish', 'tapish hai', 'tabish', 'jism garam', 'jism garam hai', 'badan garam', 'badan garam hai', 'jism garam lag', 'badan garam lag', 'jism garam lagta', 'badan garam lagta', 'body hot', 'body feels hot', 'body is hot', 'جسم گرم', 'بدن گرم', 'گرم جسم', 'گرمی لگ رہی', 'گرمی محسوس', 'جسم میں گرمی', 'بدن میں گرمی', 'تپش', 'بخار', 'تیز بخار', 'بخار ہے'] },
+    /* Context-guarded everyday phrase: 'garam hai' means a hot body ONLY when it is not about water, food, tea, milk or clothes. */
+    { tags: ['fever'], phrases: ['garam hai', 'garam hain', 'garam lag raha', 'garam lag rahi'], unless: ['garam pani', 'pani garam', 'garam khana', 'khana garam', 'garam chai', 'chai garam', 'garam doodh', 'doodh garam', 'garam kapre', 'kapre garam', 'garam kapra', 'kapra garam', 'garam lohe', 'lohe garam', 'garam tawa', 'tawa garam', 'گرم پانی', 'پانی گرم', 'گرم کھانا', 'کھانا گرم', 'گرم چائے', 'چائے گرم', 'گرم دودھ', 'دودھ گرم'] },
     { tags: ['fever', 'high_fever'], phrases: ['high fever', 'very high fever', 'bohat tez bukhar', 'bohot tez bukhar', 'شديد بخار', 'بہت تیز بخار', 'بہت زیادہ بخار'] },
-    { tags: ['cough'], phrases: ['cough', 'coughing', 'dry cough', 'khansi', 'khansi hai', 'khansi aa rahi', 'کھانسی', 'کھانسی آ رہی'] },
-    { tags: ['cold'], phrases: ['cold', 'common cold', 'zukam', 'zukaam', 'nazla', 'نزلہ', 'زکام', 'نزلہ زکام'] },
-    { tags: ['cold', 'runny_nose'], phrases: ['runny nose', 'blocked nose', 'stuffy nose', 'naak band', 'nak band', 'naak beh', 'nak beh', 'ناک بند', 'ناک بہہ', 'ناک بہہ رہی'] },
+    { tags: ['cough'], phrases: ['cough', 'coughing', 'dry cough', 'khansi', 'khansi hai', 'khansi aa rahi', 'khansi ho rahi', 'khansi lag', 'کھانسی', 'کھانسی آ رہی', 'کھانسی ہو رہی'] },
+    { tags: ['cold'], phrases: ['cold', 'common cold', 'zukam', 'zukaam', 'nazla', 'zukam hai', 'nazla hai', 'نزلہ', 'زکام', 'نزلہ زکام'] },
+    { tags: ['cold', 'runny_nose'], phrases: ['runny nose', 'blocked nose', 'stuffy nose', 'naak band', 'nak band', 'naak beh', 'nak beh', 'naak beh rahi', 'nak beh rahi', 'naak se pani', 'ناک بند', 'ناک بہہ', 'ناک بہہ رہی'] },
     { tags: ['sore_throat'], phrases: ['sore throat', 'throat pain', 'gala kharab', 'gala dard', 'gale mein dard', 'gale me dard', 'gale mein kharash', 'گلے میں درد', 'گلا خراب', 'گلے میں خراش'] },
-    { tags: ['body_ache'], phrases: ['body ache', 'body pain', 'muscle pain', 'jism dard', 'badan dard', 'jism mein dard', 'جسم میں درد', 'بدن درد', 'جسم درد'] },
-    { tags: ['chills'], phrases: ['chills', 'shivering', 'thand lag', 'kanpkanpi', 'کانپکپی', 'سردی لگ رہی', 'کپکپی'] },
+    { tags: ['body_ache'], phrases: ['body ache', 'body pain', 'muscle pain', 'jism dard', 'badan dard', 'jism mein dard', 'badan mein dard', 'jism dard hai', 'jism dukh', 'badan dukh', 'جسم میں درد', 'بدن درد', 'جسم درد'] },
+    { tags: ['chills'], phrases: ['chills', 'shivering', 'thand lag', 'thand lag rahi', 'thand lag raha', 'thand lagna', 'kanpkanpi', 'kanpna', 'jism thanda', 'کانپکپی', 'سردی لگ رہی', 'کپکپی'] },
     { tags: ['chest_pain'], phrases: ['chest pain', 'pain in chest', 'chest tightness', 'seene mein dard', 'seene me dard', 'seene mein jalan', 'sine mein dard', 'chhati mein dard', 'سینے میں درد', 'سینے میں', 'سینہ درد', 'دل میں درد'] },
     { tags: ['breathing_difficulty'], phrases: ['difficulty breathing', 'breathing difficulty', 'shortness of breath', 'short of breath', 'hard to breathe', 'cannot breathe', 'can not breathe', 'trouble breathing', 'saans lene mein mushkil', 'saans lene me mushkil', 'saans mushkil', 'saans phool', 'saans phul', 'sans lene mein mushkil', 'saans nahi aa', 'saans lene mein takleef', 'سانس لینے میں مشکل', 'سانس لینے میں دشواری', 'سانس لینے میں تکلیف', 'سانس مشکل', 'سانس پھول', 'دم گھٹ', 'سانس نہیں آ'] },
-    { tags: ['vomiting'], phrases: ['vomiting', 'vomit', 'throwing up', 'threw up', 'ulti', 'ultiyan', 'ultiyan ho rahi', 'qai', 'الٹی', 'الٹیاں', 'قے'] },
+    { tags: ['vomiting'], phrases: ['vomiting', 'vomit', 'throwing up', 'threw up', 'ulti', 'ultiyan', 'ultiyan ho rahi', 'ulti aa rahi', 'ulti ho rahi', 'qai', 'الٹی', 'الٹیاں', 'قے'] },
     { tags: ['vomiting', 'continuous_vomiting'], phrases: ['continuous vomiting', 'repeated vomiting', 'cannot keep anything down', 'not able to keep fluids', 'lagatar ultiyan', 'baar baar ultiyan', 'bar bar ultiyan', 'kuch bhi hazam nahi', 'مسلسل الٹیاں', 'بار بار الٹیاں', 'کچھ بھی ہضم نہیں', 'الٹیاں بند نہیں'] },
     { tags: ['bleeding'], phrases: ['nose bleed', 'khoon', 'خون'] },
     { tags: ['bleeding', 'heavy_bleeding'], phrases: ['bleeding', 'blood coming', 'khoon aa', 'khoon beh', 'khoon beh raha', 'khoon aa raha', 'خون آ رہا', 'خون بہہ', 'خون بہہ رہا'] },
     { tags: ['bleeding', 'heavy_bleeding'], phrases: ['heavy bleeding', 'lots of blood', 'bleeding a lot', 'continuous bleeding', 'bleeding will not stop', 'khoon zyada', 'bohat khoon', 'bohot khoon', 'khoon band nahi', 'khoon ruk nahi', 'شدید خون', 'بہت خون', 'خون بند نہیں', 'خون رک نہیں'] },
     { tags: ['diarrhoea'], phrases: ['diarrhoea', 'diarrhea', 'loose motion', 'loose motions', 'watery stool', 'dast', 'dast lag', 'patla pakhana', 'patle pakhane', 'اسہال', 'دست', 'پتلا پاخانہ', 'پتلے پاخانے'] },
-    { tags: ['dehydration'], phrases: ['dehydration', 'dry mouth', 'no urine', 'not passing urine', 'munh sookh', 'peshab kam', 'پیشاب کم', 'منہ سوکھ', 'پیشاب نہیں'] },
-    { tags: ['headache'], phrases: ['headache', 'head pain', 'sar dard', 'sar mein dard', 'sar me dard', 'sir dard', 'سر درد', 'سر میں درد'] },
+    { tags: ['dehydration'], phrases: ['dehydration', 'dry mouth', 'no urine', 'not passing urine', 'munh sookh', 'munh sookh raha', 'zabaan sookh', 'peshab kam', 'پیشاب کم', 'منہ سوکھ', 'پیشاب نہیں'] },
+    { tags: ['headache'], phrases: ['headache', 'head pain', 'sar dard', 'sar mein dard', 'sar me dard', 'sir dard', 'sar bhaari', 'sar bhari', 'سردرد', 'سر درد', 'سر میں درد'] },
     { tags: ['headache', 'severe_headache'], phrases: ['severe headache', 'worst headache', 'very bad headache', 'tez sar dard', 'shadeed sar dard', 'شدید سر درد', 'تیز سر درد', 'بہت شدید سر درد'] },
-    { tags: ['stomach_pain'], phrases: ['stomach pain', 'stomach ache', 'abdominal pain', 'belly pain', 'tummy ache', 'pait dard', 'pait mein dard', 'pait me dard', 'پیٹ درد', 'پیٹ میں درد', 'پیٹ دکھ رہا'] },
-    { tags: ['weakness'], phrases: ['weakness', 'weak', 'tired', 'fatigue', 'no energy', 'kamzori', 'kamzor', 'susti', 'thakan', 'کمزوری', 'کمزور', 'سستی', 'تھکن'] },
-    { tags: ['dizziness'], phrases: ['dizziness', 'dizzy', 'light headed', 'chakkar', 'chakkar aa', 'sar chakrana', 'چکر', 'سر چکرانا', 'سر گھوم رہا'] },
+    { tags: ['stomach_pain'], phrases: ['stomach pain', 'stomach ache', 'abdominal pain', 'belly pain', 'tummy ache', 'pait dard', 'pait mein dard', 'pait me dard', 'pait dukh', 'pait dukh raha', 'پیٹ درد', 'پیٹ میں درد', 'پیٹ دکھ رہا'] },
+    { tags: ['weakness'], phrases: ['weakness', 'weak', 'tired', 'fatigue', 'no energy', 'kamzori', 'kamzor', 'susti', 'thakan', 'thakan hai', 'thak gaya', 'thak gayi', 'thak chuka', 'taqat nahi', 'کمزوری', 'کمزور', 'سستی', 'تھکن'] },
+    { tags: ['dizziness'], phrases: ['dizziness', 'dizzy', 'light headed', 'chakkar', 'chakkar aa', 'chakkar aa raha', 'chakkar aa rahe', 'sar chakrana', 'sar ghoom', 'چکر', 'سر چکرانا', 'سر گھوم رہا'] },
     { tags: ['unconscious'], phrases: ['unconscious', 'fainted', 'fainting', 'passed out', 'not waking up', 'behosh', 'behosh ho', 'hosh nahi', 'بے ہوش', 'ہوش نہیں'] },
     { tags: ['seizure'], phrases: ['fits', 'seizure', 'seizures', 'convulsions', 'convulsion', 'daura', 'dauray', 'dora', 'mirgi', 'دورہ', 'جھٹکے', 'مرگی'] },
     { tags: ['stroke_signs'], phrases: ['face drooping', 'face droop', 'face twisted', 'mouth twisted', 'arm weakness', 'arm numb', 'one side weakness', 'slurred speech', 'speech difficulty', 'cannot speak', 'munh tedha', 'moonh tedha', 'ek taraf kamzori', 'ek side kamzori', 'baat karne mein mushkil', 'baat na nikalna', 'منہ ٹیڑھا', 'چہرہ ٹیڑھا', 'بازو کمزور', 'آدھا جسم سن', 'بات کرنے میں مشکل', 'زبان نہیں چل رہی'] },
@@ -1202,4 +1204,89 @@
     }
   };
   Object.keys(add).forEach(function (k) { U[k] = add[k]; });
+})();
+
+/* Round-2 polish: complete the remaining English words in Roman Urdu / Urdu, colour words in Urdu,
+ * specific AI fallback reasons, the map fallback link and the print hint. */
+(function () {
+  'use strict';
+  var U = window.HB_DATA.UI;
+  var add = {
+    installPill: { rm: 'Install karein' },
+    cityUpdate: { rm: 'Update karein' },
+    step1Tag: { rm: 'Qadam 1' },
+    step2Tag: { rm: 'Qadam 2' },
+    roadmapTitle: { rm: 'Agla plan' },
+    answerHint: {
+      ur: 'ہر قطار میں ایک جواب ٹیپ کریں۔ اگر کوئی جواب نہ ہو تو HealthBridge زیادہ محفوظ درجہ (کم از کم پیلا) چنتا ہے۔'
+    },
+    out_rag_none: {
+      ur: 'کوئی گائیڈ لائن مماثل نہیں -> محفوظ درجہ پیلا (BHU)'
+    },
+    follow24: {
+      ur: '24 گھنٹے بعد: اگر بہتر نہ ہو یا خراب ہو تو BHU یا RHC جائیں (سرخ ہو تو ہسپتال)۔'
+    },
+    afterWorseGY: {
+      ur: 'فالو اپ (ڈیمو): آپ نے کہا خراب۔ درجہ سبز سے پیلا کر دیا گیا۔ آج ہی BHU یا RHC جائیں۔'
+    },
+    afterWorseYR: {
+      ur: 'فالو اپ (ڈیمو): آپ نے کہا خراب۔ درجہ پیلا سے سرخ کر دیا گیا۔ ابھی 1122 پر کال کریں اور قریبی THQ یا DHQ ہسپتال جائیں۔'
+    },
+    afterWorseRR: {
+      ur: 'فالو اپ (ڈیمو): آپ نے کہا خراب۔ یہ پہلے سے سرخ ہے۔ ابھی 1122 پر کال کریں اور انتظار نہ کریں۔'
+    },
+    mapOpenLink: {
+      en: 'Open a bigger map of {place} (OpenStreetMap)',
+      rm: '{place} ka bara naqsha kholein (OpenStreetMap)',
+      ur: '{place} کا بڑا نقشہ کھولیں (OpenStreetMap)'
+    },
+    printHint: {
+      en: 'Opens your browser\'s print dialog. If it does not appear, use your browser menu → Print (Ctrl+P / Cmd+P). This report stays open.',
+      rm: 'Aap ke browser ka print dialog khulega. Agar na aaye to browser menu → Print (Ctrl+P / Cmd+P) istemal karein. Ye report khuli rahegi.',
+      ur: 'آپ کے براؤزر کا پرنٹ ڈائیلاگ کھلے گا۔ اگر نہ آئے تو براؤزر مینو → پرنٹ (Ctrl+P / Cmd+P) استعمال کریں۔ یہ رپورٹ کھلی رہے گی۔'
+    },
+    aiCardOff_rate_limited: {
+      en: 'The AI layer was rate-limited by the provider, so the dictionary intake was used. Every flow still works.',
+      rm: 'Provider ne AI layer ko rate-limit kiya, is liye dictionary intake use hui. Har flow phir bhi kaam karta hai.',
+      ur: 'پروائیڈر نے AI لیئر کو ریٹ لیمٹ کیا، اس لیے ڈکشنری انٹیک استعمال ہوا۔ ہر فلو پھر بھی کام کرتا ہے۔'
+    },
+    aiCardOff_timeout: {
+      en: 'The AI layer took too long to answer, so the dictionary intake was used. Every flow still works.',
+      rm: 'AI layer ka jawab der ho gaya, is liye dictionary intake use hui. Har flow phir bhi kaam karta hai.',
+      ur: 'AI لیئر کا جواب دیر ہو گیا، اس لیے ڈکشنری انٹیک استعمال ہوا۔ ہر فلو پھر بھی کام کرتا ہے۔'
+    },
+    aiCardOff_unreachable: {
+      en: 'The AI layer could not be reached, so the dictionary intake was used. Every flow still works.',
+      rm: 'AI layer tak nahi pohancha, is liye dictionary intake use hui. Har flow phir bhi kaam karta hai.',
+      ur: 'AI لیئر تک رسائی نہیں ہوئی، اس لیے ڈکشنری انٹیک استعمال ہوا۔ ہر فلو پھر بھی کام کرتا ہے۔'
+    },
+    aiCardOff_server_error: {
+      en: 'The AI provider had a temporary error, so the dictionary intake was used. Every flow still works.',
+      rm: 'AI provider mein awqati masla tha, is liye dictionary intake use hui. Har flow phir bhi kaam karta hai.',
+      ur: 'AI پروائیڈر میں عارضی خرابی تھی، اس لیے ڈکشنری انٹیک استعمال ہوا۔ ہر فلو پھر بھی کام کرتا ہے۔'
+    },
+    aiCardOff_invalid_output: {
+      en: 'The AI reply was not usable, so the dictionary intake was used. Every flow still works.',
+      rm: 'AI ka jawab istemal ke qabil nahi tha, is liye dictionary intake use hui. Har flow phir bhi kaam karta hai.',
+      ur: 'AI کا جواب قابلِ استعمال نہیں تھا، اس لیے ڈکشنری انٹیک استعمال ہوا۔ ہر فلو پھر بھی کام کرتا ہے۔'
+    },
+    aiCardOff_upstream_rejected: {
+      en: 'The AI layer is not available on this deployment right now, so the dictionary intake was used. Every flow still works.',
+      rm: 'Is deployment par AI layer abhi available nahi hai, is liye dictionary intake use hui. Har flow phir bhi kaam karta hai.',
+      ur: 'اس ڈیپلائیمنٹ پر AI لیئر ابھی دستیاب نہیں، اس لیے ڈکشنری انٹیک استعمال ہوا۔ ہر فلو پھر بھی کام کرتا ہے۔'
+    },
+    aiCardOff_not_configured: {
+      en: 'The AI layer is not set up on this deployment, so the dictionary intake was used. Every flow still works.',
+      rm: 'Is deployment par AI layer setup nahi hai, is liye dictionary intake use hui. Har flow phir bhi kaam karta hai.',
+      ur: 'اس ڈیپلائیمنٹ پر AI لیئر سیٹ اپ نہیں، اس لیے ڈکشنری انٹیک استعمال ہوا۔ ہر فلو پھر بھی کام کرتا ہے۔'
+    },
+    aiCardOff_offline: {
+      en: 'You are offline, so the dictionary intake was used. Every flow still works.',
+      rm: 'Aap offline hain, is liye dictionary intake use hui. Har flow phir bhi kaam karta hai.',
+      ur: 'آپ آف لائن ہیں، اس لیے ڈکشنری انٹیک استعمال ہوا۔ ہر فلو پھر بھی کام کرتا ہے۔'
+    }
+  };
+  Object.keys(add).forEach(function (k) {
+    U[k] = Object.assign({}, U[k] || {}, add[k]);
+  });
 })();

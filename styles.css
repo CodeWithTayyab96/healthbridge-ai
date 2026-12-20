@@ -236,6 +236,7 @@ html[dir="rtl"] .emergency-btn { font-size: 0.88rem; padding: 6px 10px; }
 .near-hours { font-size: 0.8rem; line-height: 1.35; color: var(--muted); }
 .near-note { font-size: 0.8rem; line-height: 1.38; color: var(--muted); }
 .near-line.near-generic { font-weight: 700; color: var(--ink); }
+.map-open { margin: 8px 0 0; }
 .map-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .map-link {
   display: inline-flex; align-items: center; min-height: 44px; padding: 8px 12px;
@@ -557,6 +558,13 @@ textarea#symptomText:focus-visible { outline-offset: 0; border-color: var(--teal
 .help-note { font-size: 0.84rem; color: var(--muted); margin-top: 9px; line-height: 1.42; }
 .help-actions { margin-top: 12px; display: flex; justify-content: flex-end; }
 .help-close, #installHelpClose { min-height: 48px; padding: 8px 18px; border: 0; border-radius: var(--radius); background: var(--teal); color: #fff; font-weight: 800; }
+
+/* Result scroll landing: keep the top of the result visible below the sticky header. */
+#resultSection, #resultCard, #traceCard { scroll-margin-top: 136px; }
+@media (min-width: 720px) { #resultSection, #resultCard, #traceCard { scroll-margin-top: 84px; } }
+
+.print-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.print-hint { flex: 1 1 100%; font-size: 0.76rem; line-height: 1.35; color: var(--muted); margin-top: 2px; }
 
 /* ---------- Print stylesheet: report only ---------- */
 @media print {

@@ -326,7 +326,7 @@ async function main() {
       upstreamImpl = async () => modelReply(bad);
       const r = await callTracked({ headers: sameOriginHeaders, body: postBody('fever', 'en') });
       eq(r.status, 200);
-      eq(r.json, { configured: true, available: false }, 'for model output: ' + bad);
+      eq(r.json, { configured: true, available: false, reason: 'invalid_output' }, 'for model output: ' + bad);
     }
   });
 
@@ -336,7 +336,7 @@ async function main() {
     upstreamImpl = async () => modelReply('ignored', 500);
     const r = await callTracked({ headers: sameOriginHeaders, body: postBody('fever', 'en') });
     eq(r.status, 200);
-    eq(r.json, { configured: true, available: false });
+    eq(r.json, { configured: true, available: false, reason: 'server_error', upstreamStatus: 500 });
   });
 
   await test('upstream network error -> 200 {configured:true, available:false}', async () => {
@@ -345,7 +345,7 @@ async function main() {
     upstreamImpl = async () => { throw new Error('network down'); };
     const r = await callTracked({ headers: sameOriginHeaders, body: postBody('fever', 'en') });
     eq(r.status, 200);
-    eq(r.json, { configured: true, available: false });
+    eq(r.json, { configured: true, available: false, reason: 'unreachable' });
   });
 
   await test('upstream hangs -> 6 second timeout -> 200 {configured:true, available:false}', async () => {
@@ -356,8 +356,60 @@ async function main() {
     const r = await callTracked({ headers: sameOriginHeaders, body: postBody('fever', 'en') });
     const elapsed = Date.now() - t0;
     eq(r.status, 200);
-    eq(r.json, { configured: true, available: false });
-    assert(elapsed >= 5500 && elapsed <= 7500, 'timeout elapsed ' + elapsed + 'ms (expected ~6000ms)');
+    eq(r.json, { configured: true, available: false, reason: 'timeout' });
+    assert(elapsed >= 4300 && elapsed <= 6500, 'timeout elapsed ' + elapsed + 'ms (expected <= 4.8s with one bounded retry)');
+  });
+
+  await test('bounded retry: up to 2 upstream calls for 429 / 5xx / network error, inside the budget', async () => {
+    setKey(true);
+    internals.rateBuckets.clear();
+    // 429 twice -> one retry, then honest reason with the upstream status
+    upstreamCalls = [];
+    upstreamImpl = async () => Object.assign(modelReply('ignored', 429), { headers: { get: () => '1' } });
+    let t0 = Date.now();
+    let r = await callTracked({ headers: sameOriginHeaders, body: postBody('fever', 'en') });
+    eq(r.json, { configured: true, available: false, reason: 'rate_limited', upstreamStatus: 429 });
+    assert(upstreamCalls.length === 2, 'expected exactly one retry for 429, got ' + upstreamCalls.length);
+    assert(Date.now() - t0 < 5500, 'retry stayed within the client budget');
+    // 500 then success -> retry helps, final answer is the model output
+    upstreamCalls = [];
+    let n = 0;
+    upstreamImpl = async () => (n++ === 0 ? modelReply('ignored', 503) : modelReply({ tags: ['fever'], possibleEmergency: false, evidence: '', summary: 'Fever reported' }));
+    r = await callTracked({ headers: sameOriginHeaders, body: postBody('fever', 'en') });
+    eq(r.json, { configured: true, available: true, tags: ['fever'], possibleEmergency: false, evidence: '', summary: 'Fever reported' });
+    assert(upstreamCalls.length === 2, 'expected a second attempt after 503');
+    // network error then success -> retry helps
+    upstreamCalls = [];
+    n = 0;
+    upstreamImpl = async () => { if (n++ === 0) throw new Error('temporary network error'); return modelReply({ tags: ['cough'], possibleEmergency: false, evidence: '', summary: 'Cough reported' }); };
+    r = await callTracked({ headers: sameOriginHeaders, body: postBody('fever', 'en') });
+    eq(r.json, { configured: true, available: true, tags: ['cough'], possibleEmergency: false, evidence: '', summary: 'Cough reported' });
+    assert(upstreamCalls.length === 2, 'expected a retry after a network error');
+  });
+
+  await test('permanent upstream rejection is not retried; reason + status are specific', async () => {
+    setKey(true);
+    internals.rateBuckets.clear();
+    upstreamCalls = [];
+    upstreamImpl = async () => modelReply('ignored', 401);
+    const r = await callTracked({ headers: sameOriginHeaders, body: postBody('fever', 'en') });
+    eq(r.json, { configured: true, available: false, reason: 'upstream_rejected', upstreamStatus: 401 });
+    assert(upstreamCalls.length === 1, '401 must not be retried, got ' + upstreamCalls.length);
+  });
+
+  await test('all three languages are accepted and produce a model summary (no language-specific validation bug)', async () => {
+    setKey(true);
+    internals.rateBuckets.clear();
+    for (const language of ['en', 'rm', 'ur']) {
+      upstreamCalls = [];
+      const summary = language === 'en' ? 'Fever for two days' : (language === 'rm' ? 'Do din se bukhar hai' : 'دو دن سے بخار ہے');
+      upstreamImpl = async () => modelReply({ tags: ['fever'], possibleEmergency: false, evidence: '', summary });
+      const r = await callTracked({ headers: sameOriginHeaders, body: postBody('do din se bukhar hai', language) });
+      eq(r.json, { configured: true, available: true, tags: ['fever'], possibleEmergency: false, evidence: '', summary }, 'language ' + language);
+      assert(upstreamCalls.length === 1, 'one upstream call for ' + language);
+      const sent = JSON.parse(upstreamCalls[0].init.body);
+      assert(JSON.stringify(sent.messages[0].content).includes(language === 'ur' ? 'Urdu script' : (language === 'rm' ? 'Roman Urdu' : 'English')), 'system prompt asks for the right language: ' + language);
+    }
   });
 
   await test('rate limit: 20 requests per minute per IP, 21st -> 429', async () => {

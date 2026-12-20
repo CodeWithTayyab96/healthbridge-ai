@@ -240,7 +240,7 @@ async function main() {
     // ============ MOCKED LLM ============
     {
       setStub({ mode: 'ok', tags: ['fever', 'headache'], possibleEmergency: false, evidence: '', summary: 'Fever and headache reported' });
-      const input = 'Mera sar bhaari lag raha hai aur jism garam hai';
+      const input = 'Aaj mujhe kuch alag sa lag raha hai';   /* deliberately no dictionary phrase: LLM-only tags */
       const dictTags = await ev(`HB_APP.matchSymptoms(${JSON.stringify(input)}).tags`);
       const r = await ev(`T.run(${JSON.stringify(input)}, {ageGroup:'adult', duration:'today', severity:'mild', pregnant:'no'})`);
       const st = await ev(`({src: T.qa('#resultCard .source-box .source-title').map(e=>e.innerText), int: T.trace().find(s=>s.key==='intake'), g: T.trace().find(s=>s.key==='guidance'), doText: T.resultText().includes('What to do now'), fac: T.qa('#resultCard .facility').length})`);

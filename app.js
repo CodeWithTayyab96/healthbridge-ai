@@ -62,6 +62,16 @@
   }
   function maxRisk(a, b) { return RISK_RANK[a] >= RISK_RANK[b] ? a : b; }
   function sleep(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+
+  /* Scroll so the top of an element lands just below the sticky header, never hidden under it. */
+  function scrollBelowHeader(el) {
+    if (!el) return;
+    var hdr = document.querySelector('.topbar');
+    var off = (hdr ? hdr.getBoundingClientRect().height : 0) + 10;
+    var y = el.getBoundingClientRect().top + window.pageYOffset - off;
+    if (!(y > 0)) y = 0;
+    try { window.scrollTo({ top: Math.round(y), behavior: 'smooth' }); } catch (e) { window.scrollTo(0, Math.round(y)); }
+  }
   function dirAttr() { return state.lang === 'ur' ? ' dir="rtl" lang="ur"' : ''; }
 
   /* ---------- text normalisation + symptom dictionary matching ---------- */
@@ -88,7 +98,11 @@
       entry.phrases.forEach(function (p) {
         var np = normalizeText(p);
         if (!np) return;
-        COMPILED.phrases.push({ tags: entry.tags, phrase: np, urdu: /[\u0600-\u06FF]/.test(np) });
+        COMPILED.phrases.push({
+          tags: entry.tags, phrase: np, urdu: /[\u0600-\u06FF]/.test(np),
+          /* Context guard: 'garam hai' must not tag fever for 'garam pani' / 'garam khana' etc. */
+          unless: (entry.unless || []).map(function (u) { return normalizeText(u); }).filter(Boolean)
+        });
       });
     });
     D.PREGNANCY_PHRASES.forEach(function (p) {
@@ -110,6 +124,11 @@
     var tags = [];
     var tagSet = {};
     dict.phrases.forEach(function (item) {
+      if (item.unless && item.unless.length) {
+        for (var u = 0; u < item.unless.length; u++) {
+          if (phraseInText(item.unless[u], /[\u0600-\u06FF]/.test(item.unless[u]), norm, padded)) return;
+        }
+      }
       if (phraseInText(item.phrase, item.urdu, norm, padded)) {
         item.tags.forEach(function (tg) {
           if (!tagSet[tg]) { tagSet[tg] = true; tags.push(tg); }
@@ -143,8 +162,15 @@
       if (g.who === 'pregnant' && ctx.pregnant) score += 0.5;
       scored.push({ g: g, score: score });
     });
+    /* Ties: prefer the passage matching the earlier (more primary) symptom tag, then risk.
+     * A patient with fever + weakness gets Fever care first, not the generic weakness passage. */
+    function firstTagIndex(g) {
+      var best = 999;
+      g.tags.forEach(function (tg) { var i = tags.indexOf(tg); if (i !== -1 && i < best) best = i; });
+      return best;
+    }
     scored.sort(function (a, b) {
-      return (b.score - a.score) || (RISK_RANK[b.g.risk] - RISK_RANK[a.g.risk]);
+      return (b.score - a.score) || (firstTagIndex(a.g) - firstTagIndex(b.g)) || (RISK_RANK[b.g.risk] - RISK_RANK[a.g.risk]);
     });
     if (!scored.length) return [];
     var top = scored[0].score;
@@ -165,8 +191,14 @@
   var LLM_MAX_TAGS = 8;
   var LLM_MAX_SUMMARY = 200;
 
-  function llmUnavailable() {
-    return { mode: 'dictionary', tags: [], possibleEmergency: false, evidence: '', summary: '' };
+  /* Honest fallback reasons that may come back from /api/llm (or be detected in the browser). */
+  var LLM_REASONS = ['rate_limited', 'timeout', 'unreachable', 'server_error', 'upstream_rejected', 'invalid_output', 'not_configured', 'offline'];
+  function llmReason(v) {
+    return (typeof v === 'string' && LLM_REASONS.indexOf(v) !== -1) ? v : '';
+  }
+
+  function llmUnavailable(reason) {
+    return { mode: 'dictionary', tags: [], possibleEmergency: false, evidence: '', summary: '', reason: llmReason(reason) };
   }
 
   function llmNormalize(s) {
@@ -191,7 +223,8 @@
   function sanitizeLlmResponse(data, rawText) {
     var fallback = llmUnavailable();
     if (!data || typeof data !== 'object') return fallback;
-    if (data.configured !== true || data.available !== true) return fallback;
+    if (data.configured !== true) return llmUnavailable('not_configured');
+    if (data.available !== true) return llmUnavailable(data.reason || '');
     var tags = [];
     if (Object.prototype.toString.call(data.tags) === '[object Array]') {
       for (var i = 0; i < data.tags.length && tags.length < LLM_MAX_TAGS; i++) {
@@ -216,24 +249,27 @@
       if (summary.length > LLM_MAX_SUMMARY) summary = summary.slice(0, LLM_MAX_SUMMARY).trim();
       if (LLM_BAD_SUMMARY.test(summary)) summary = '';
     }
-    if (!tags.length && !possibleEmergency && !summary) return fallback;
-    return { mode: 'llm', tags: tags, possibleEmergency: possibleEmergency, evidence: evidence, summary: summary };
+    if (!tags.length && !possibleEmergency && !summary) return llmUnavailable('invalid_output');
+    return { mode: 'llm', tags: tags, possibleEmergency: possibleEmergency, evidence: evidence, summary: summary, reason: '' };
   }
 
-  /* Calls the same-origin endpoint. Always resolves (never rejects) within the 6 second cap. */
+  /* Calls the same-origin endpoint. Always resolves (never rejects) within the 6 second cap.
+   * The returned dictionary-mode result always carries a specific honest reason when there is one
+   * (rate_limited / timeout / unreachable / server_error / upstream_rejected / invalid_output /
+   * not_configured / offline), so the UI can say why the AI summary is missing. */
   function callLlm(text, language) {
-    var unavailable = llmUnavailable();
+    var fallback = llmUnavailable('unreachable');
     try {
-      if (typeof fetch !== 'function' || typeof AbortController !== 'function') return Promise.resolve(unavailable);
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(unavailable);
-    } catch (e) { return Promise.resolve(unavailable); }
+      if (typeof fetch !== 'function' || typeof AbortController !== 'function') return Promise.resolve(llmUnavailable('unreachable'));
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(llmUnavailable('offline'));
+    } catch (e) { return Promise.resolve(llmUnavailable('unreachable')); }
     var rawText = String(text || '');
     var controller = new AbortController();
     var timer = null;
     var timeoutPromise = new Promise(function (resolve) {
       timer = setTimeout(function () {
         try { controller.abort(); } catch (e) {}
-        resolve(unavailable);
+        resolve(llmUnavailable('timeout'));
       }, LLM_CLIENT_TIMEOUT_MS);
     });
     var requestPromise;
@@ -244,18 +280,19 @@
         body: JSON.stringify({ text: rawText.slice(0, 500), language: language || 'en' }),
         signal: controller.signal
       }).then(function (resp) {
-        if (!resp || !resp.ok) return unavailable;
-        return resp.json().then(function (data) { return sanitizeLlmResponse(data, rawText); });
-      }).catch(function () { return unavailable; });
+        if (!resp) return llmUnavailable('unreachable');
+        if (!resp.ok) return llmUnavailable(resp.status === 429 ? 'rate_limited' : 'unreachable');
+        return resp.json().then(function (data) { return sanitizeLlmResponse(data, rawText); }, function () { return llmUnavailable('invalid_output'); });
+      }).catch(function () { return llmUnavailable('unreachable'); });
     } catch (e) {
-      requestPromise = Promise.resolve(unavailable);
+      requestPromise = Promise.resolve(llmUnavailable('unreachable'));
     }
     return Promise.race([requestPromise, timeoutPromise]).then(function (r) {
       if (timer) clearTimeout(timer);
-      return r || unavailable;
+      return r || fallback;
     }, function () {
       if (timer) clearTimeout(timer);
-      return unavailable;
+      return fallback;
     });
   }
 
@@ -386,7 +423,8 @@
         summary: aiCtx.summary || '',
         flagged: aiFlagged,
         escalated: aiEscalated,
-        evidence: aiCtx.evidence || ''
+        evidence: aiCtx.evidence || '',
+        reason: aiCtx.mode === 'llm' ? '' : (aiCtx.reason || '')
       },
       pregnant: pregnant,
       overrideHit: overrideHit,
@@ -735,10 +773,19 @@
     return all.filter(function (f) { return f.kind === 'hosp'; });
   }
 
+  /* OpenStreetMap embed URL: bbox = minlon,minlat,maxlon,maxlat around the point (~9 km x 7.5 km, town zoom)
+   * and marker = lat,lon at the centre. */
   function mapEmbedSrc(lat, lon) {
     var dLon = 0.045, dLat = 0.034;
     var bbox = [lon - dLon, lat - dLat, lon + dLon, lat + dLat].map(function (v) { return v.toFixed(5); }).join(',');
     return 'https://www.openstreetmap.org/export/embed.html?bbox=' + bbox + '&layer=mapnik&marker=' + lat.toFixed(5) + ',' + lon.toFixed(5);
+  }
+
+  /* Plain OpenStreetMap link (same coordinates, zoom 14) shown beside the map as a reliable fallback
+   * when the embed or its tiles fail to load. */
+  function mapOpenHref(lat, lon) {
+    var la = lat.toFixed(5), lo = lon.toFixed(5);
+    return 'https://www.openstreetmap.org/?mlat=' + la + '&mlon=' + lo + '#map=14/' + la + '/' + lo;
   }
 
   /* Localized place label for the current session location, or '' when nothing is set. */
@@ -811,10 +858,11 @@
     var hasCoords = ((loc.kind === 'gps' || loc.kind === 'city') && typeof loc.lat === 'number' && typeof loc.lon === 'number' && isFinite(loc.lat) && isFinite(loc.lon));
     if (hasCoords) {
       if (isOnline()) {
-        h.push('<div class="map-wrap"><iframe class="map-frame" id="mapFrame" loading="lazy" referrerpolicy="no-referrer" title="' + esc(fillTemplate(ui('mapTitle'), { place: place })) + '" src="' + esc(mapEmbedSrc(loc.lat, loc.lon)) + '"></iframe></div>');
+        h.push('<div class="map-wrap"><iframe class="map-frame" id="mapFrame" referrerpolicy="no-referrer" title="' + esc(fillTemplate(ui('mapTitle'), { place: place })) + '" src="' + esc(mapEmbedSrc(loc.lat, loc.lon)) + '"></iframe></div>');
       } else {
         h.push('<p class="map-offline" id="mapOffline">' + esc(ui('mapOffline')) + '</p>');
       }
+      h.push('<p class="map-open"><a class="map-link" id="mapOpenLink" target="_blank" rel="noopener noreferrer" href="' + esc(mapOpenHref(loc.lat, loc.lon)) + '">' + esc(fillTemplate(ui('mapOpenLink'), { place: place })) + '</a></p>');
     }
     h.push('<div class="near-box">');
     h.push('<p class="near-place" id="nearPlace">' + esc(fillTemplate(ui('nearFor'), { place: place })) + '</p>');
@@ -1050,6 +1098,7 @@
     $('footerPrivacy').textContent = 'HealthBridge AI \u00B7 ' + ui('printNote');
     $('traceTitle').textContent = ui('traceTitle');
     $('printDoBtn').textContent = ui('printDoPrint');
+    if ($('printHint')) $('printHint').textContent = ui('printHint');
     $('printCloseBtn').textContent = ui('printClose');
     $('staleNotice').textContent = ui('staleNotice');
     renderPills();
@@ -1132,7 +1181,10 @@
       var tg = (res.ai.tags && res.ai.tags.length) ? res.ai.tags : res.tags;
       if (tg && tg.length) h.push('<p class="ai-tags">' + esc(ui('aiCardTags') + ': ' + tagLabels(tg).join(', ')) + '</p>');
     } else {
-      h.push('<p class="ai-summary" id="aiSummary">' + esc(ui('aiCardOffline')) + '</p>');
+      /* Never claim the AI is on when it fell back; say specifically why when we know. */
+      var reasonKey = (res.ai && res.ai.reason) ? ('aiCardOff_' + res.ai.reason) : '';
+      var offMsg = (reasonKey && D.UI[reasonKey]) ? ui(reasonKey) : ui('aiCardOffline');
+      h.push('<p class="ai-summary" id="aiSummary">' + esc(offMsg) + '</p>');
     }
     h.push('<p class="ai-note">' + esc(ui('aiCardNote')) + '</p>');
     h.push('</div>');
@@ -1807,7 +1859,7 @@
     setRunBusy(true);
     renderPendingTrace(input);
     resultSection.hidden = true;
-    try { traceCard.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+    scrollBelowHeader(traceCard);
 
     /* The optional AI intake call resolves within its 6 second cap and never rejects; catch anyway. */
     var ai = llmUnavailable();
@@ -1830,7 +1882,8 @@
       renderResult(res);
       var card = $('resultCard');
       try { card.focus({ preventScroll: true }); } catch (e) { card.focus(); }
-      try { resultSection.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+      /* Land at the top of the result, just below the sticky header (Red still lands on the big Call 1122 button). */
+      scrollBelowHeader(resultSection);
     } catch (e) {
       /* Last-resort guarantee: never leave the cards in a working state or the buttons disabled. */
       setRunBusy(false);
@@ -2032,7 +2085,11 @@
     });
 
     $('printDoBtn').addEventListener('click', function () {
-      try { window.print(); } catch (e) {}
+      /* window.print() opens the browser's own print dialog. It is deferred out of the click handler so
+       * the report has finished painting first; the in-page report stays open and usable when the
+       * dialog is dismissed or when a browser ignores window.print(). No beforeprint / afterprint
+       * handler is registered, so nothing can wedge the page. */
+      setTimeout(function () { try { window.print(); } catch (e) {} }, 60);
     });
     $('printCloseBtn').addEventListener('click', closePrint);
     $('printView').addEventListener('click', function (ev) {

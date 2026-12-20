@@ -184,8 +184,8 @@ async function main() {
       return { hasReg: !!reg, scope: reg.scope, active: !!(reg.active && reg.active.state === 'activated'), controller: !!navigator.serviceWorker.controller, keys, cached };
     })()`);
     const need = ['/app.js', '/data.js', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/index.html', '/manifest.json', '/styles.css'];
-    const swOk = sw.hasReg && sw.active && sw.controller && sw.keys.includes('hb-shell-v3') && need.every(x => sw.cached.includes(x)) && !sw.cached.some(x => x.startsWith('/api'));
-    record('Service worker registers, activates and controls the page on first load (clients.claim); cache hb-shell-v3 holds the 8 shell files and nothing from /api', swOk, JSON.stringify(sw).slice(0, 500));
+    const swOk = sw.hasReg && sw.active && sw.controller && sw.keys.includes('hb-shell-v4') && need.every(x => sw.cached.includes(x)) && !sw.cached.some(x => x.startsWith('/api'));
+    record('Service worker registers, activates and controls the page on first load (clients.claim); cache hb-shell-v4 holds the 8 shell files and nothing from /api', swOk, JSON.stringify(sw).slice(0, 500));
     // offline: start_url must load from cache
     await cdp.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
     await cdp.send('Page.navigate', { url: ORIGIN + '/index.html' });   // manifest start_url
