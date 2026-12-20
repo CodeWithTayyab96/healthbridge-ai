@@ -81,17 +81,20 @@ const DECK_HTML = `<!DOCTYPE html>
   .gcard p { margin: 0; font-size: 14.6px; line-height: 1.43; color: #2f3f37; }
   .statusline { margin-top: 8px; background: #fff3cf; border: 1.5px dashed #d99a00; border-radius: 10px; padding: 7px 10px; font-size: 13.4px; line-height: 1.4; color: #4d3500; font-weight: 600; }
   .code { font-family: Consolas, "Courier New", monospace; font-size: 0.94em; background: #f0ede2; border-radius: 4px; padding: 0 4px; }
-  .arrowline { margin-top: 12px; font-size: 14.5px; color: #33423a; font-weight: 600; background: #e6f1ea; border-radius: 12px; padding: 9px 14px; }
+  .arrowline { margin-top: 8px; font-size: 14.2px; color: #33423a; font-weight: 600; background: #e6f1ea; border-radius: 12px; padding: 7px 14px; }
+  #slide4 .gcard p { font-size: 14px; line-height: 1.38; }
+  #slide4 .gcard { padding: 11px 15px 10px; }
+  #slide4 .statusline { font-size: 12.9px; line-height: 1.34; padding: 6px 10px; margin-top: 6px; }
   .arrowline b { color: #0a4229; }
   /* slide 5 */
-  .s5 { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 22px; margin-top: 14px; }
+  .s5 { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 22px; margin-top: 8px; }
   ul.safe { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 11px; }
   ul.safe li { display: flex; gap: 11px; align-items: flex-start; background: #fffdf8; border: 1.5px solid #e2dccd; border-radius: 13px; padding: 11px 14px; font-size: 16px; line-height: 1.42; color: #22312a; }
   ul.safe li .mk { flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%; background: #0f5d3a; color: #fff; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; margin-top: 1px; }
   ul.safe li.red { border-color: #e8aaa4; background: #fdecea; }
   ul.safe li.red .mk { background: #b3261e; }
   .stack { display: flex; flex-direction: column; gap: 11px; }
-  .stack .card { padding: 12px 15px; }
+  .stack .card { padding: 10px 15px; }
   .stack h4 { margin: 0 0 4px; font-size: 15.5px; color: #0a4229; font-weight: 800; }
   .stack p { margin: 0; font-size: 13.9px; line-height: 1.42; color: #2f3f37; }
   .stack .card.road { background: #f3efe4; border-style: dashed; }
@@ -193,7 +196,7 @@ const DECK_HTML = `<!DOCTYPE html>
     <div class="gcard">
       <h3>LLM intake understanding <em>LIVE</em></h3>
       <p>A serverless endpoint (<span class="code">/api/llm</span>) calls Groq with model <span class="code">openai/gpt-oss-120b</span> (set via <span class="code">LLM_MODEL</span>), temperature 0, strict JSON output and a 6-second timeout. The key is held server-side in <span class="code">GROQ_API_KEY</span>; the browser only calls the same-origin endpoint. It returns symptom tags from the allowed list and a one-sentence "AI understood" summary for the trace.</p>
-      <div class="statusline"><b>Live status, verified 20 Dec 2026:</b> GET <span class="code">/api/llm</span> returns <span class="code">{"configured": true}</span>. Live Roman Urdu case "do din se jism garam hai aur thakan bohat hai": trace shows "AI ne samjha: Do din se jism garam hai aur bohat thakan hai", tags kamzori + bukhar, result Yellow (BHU or RHC). Live Red case: "AI ne samjha: Seene ka dard aur saans lene mein mushkil", RED, call 1122 first.</div>
+      <div class="statusline"><b>Live status, verified 20 Dec 2026:</b> GET <span class="code">/api/llm</span> returns <span class="code">{"configured": true}</span>. Roman Urdu Yellow "do din se jism garam hai aur thakan bohat hai" tags fever + weakness with Fever care first and returns Yellow; Roman Urdu Red returns RED with Call 1122 first. Groq's free tier returned HTTP 429 during testing, so <span class="code">/api/llm</span> makes one bounded retry and returns the reason; the card then says rate-limited in the chosen language and the badge still says Dictionary mode. When Groq answers, validated tags and the "AI understood" summary appear in the trace as before.</div>
     </div>
     <div class="gcard">
       <h3>Deterministic safety rules <em>NO MODEL CAN OVERRIDE</em></h3>
@@ -227,8 +230,8 @@ const DECK_HTML = `<!DOCTYPE html>
     </ul>
     <div class="stack">
       <div class="card"><h4>Labelled demo-only parts</h4><p>Facility names, opening hours and distances are invented placeholders for each demo area ("Demo BHU, Larkana (sample)", "Demo facility data"); no real facility is claimed. Cities without demo data get generic nearest BHU / RHC wording and search links, never a fake distance. Follow-up is a simulation of the 6-hour and 24-hour flow &mdash; no real SMS or call is sent, and the card says so.</p></div>
-      <div class="card"><h4>Privacy</h4><p>Symptom details stay in memory on the device; no analytics or tracking. GPS is optional and used only to centre the map this session &mdash; never stored, logged or sent anywhere except the map embed the user sees. When the AI layer runs, that one request's text goes to the model provider only for tags and a short summary.</p></div>
-      <div class="card"><h4>Tested, not assumed</h4><p>12 offline acceptance &middot; 23 endpoint unit &middot; 25 browser AI stub &middot; 18 PWA/UI &middot; 11 voice + send button &middot; 9 installability &middot; 14 agent-card states &middot; 10 area selector &middot; 13 live production checks. All 122 passing on 20 Dec 2026.</p></div>
+      <div class="card"><h4>Privacy</h4><p>Symptom details stay in memory on the device; no analytics or tracking. GPS is optional and used only to centre the map this session &mdash; never stored, logged or sent anywhere except the OpenStreetMap tile requests for the map the user sees. When the AI layer runs, that one request's text goes to the model provider only for tags and a short summary.</p></div>
+      <div class="card"><h4>Tested, not assumed</h4><p>12 offline acceptance &middot; 26 endpoint unit &middot; 25 browser AI stub &middot; 18 PWA/UI &middot; 11 voice + send button &middot; 9 installability &middot; 14 agent-card states &middot; 10 area selector &middot; 11 round-2 regression &middot; 13 live checks. All 136 local + 13 live passing on 20 Dec 2026.</p></div>
       <div class="card road"><h4>Roadmap &mdash; not built yet</h4><p>Family health profiles &middot; Medicine reminders &middot; Offline guidance cards &middot; Real facility data</p></div>
     </div>
   </div>
