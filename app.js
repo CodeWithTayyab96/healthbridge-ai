@@ -503,12 +503,6 @@
     }
   }
 
-  function setMicStatus(msg, isError) {
-    var el = $('micStatus');
-    el.textContent = msg || '';
-    if (isError) el.classList.add('is-error'); else el.classList.remove('is-error');
-  }
-
   /* ---------- inline SVG icons ---------- */
   var ICONS = {
     now: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12l4 4L19 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -553,10 +547,37 @@
     }
   }
 
-  function setMicStatus(msg, isError) {
+  function setMicStatus(msg, isError, isOk) {
     var el = $('micStatus');
+    if (!el) return;
     el.textContent = msg || '';
-    if (isError) el.classList.add('is-error'); else el.classList.remove('is-error');
+    if (el.classList) {
+      el.classList.toggle('is-error', !!isError);
+      el.classList.toggle('is-ok', !!isOk && !isError);
+    }
+  }
+
+  /* send button beside the textarea: muted when empty, highlighted after voice input */
+  function syncSendState() {
+    var ta = $('symptomText');
+    var btn = $('sendBtn');
+    if (!ta || !btn) return;
+    var has = !!ta.value.trim();
+    if (btn.classList) btn.classList.toggle('is-muted', !has);
+    if (!has && btn.classList) btn.classList.remove('is-ready');
+  }
+
+  function clearSendHighlight() {
+    var btn = $('sendBtn');
+    if (btn && btn.classList) btn.classList.remove('is-ready');
+  }
+
+  function highlightSendButton() {
+    var btn = $('sendBtn');
+    if (!btn) return;
+    syncSendState();
+    if (btn.classList) btn.classList.add('is-ready');
+    try { btn.focus(); } catch (e) {}
   }
 
   function fillTemplate(template, map) {
@@ -874,7 +895,12 @@
     $('symLabel').textContent = ui('symLabel');
     $('examplesLabel').textContent = ui('examplesLabel');
     $('micBtnLabel').textContent = ui('micSay');
-    $('micBtn').setAttribute('aria-label', ui('micSay'));
+    $('micBtn').setAttribute('aria-label', state.listening ? ui('voiceStop') : ui('micSay'));
+    $('sendBtnLabel').textContent = ui('sendBtnLabel');
+    $('sendBtn').setAttribute('aria-label', ui('sendBtnLabel'));
+    $('sendBtn').setAttribute('title', ui('sendBtnLabel'));
+    $('voiceStopBtn').textContent = ui('voiceStop');
+    syncSendState();
     $('qAge').textContent = ui('qAge');
     $('qDuration').textContent = ui('qDuration');
     $('qSeverity').textContent = ui('qSeverity');
@@ -1295,8 +1321,244 @@
     }
   }
 
-  /* ---------- voice input (Web Speech API, optional and failure-safe) ---------- */
+  /* ---------- voice input (Web Speech API, optional and failure-safe) ----------
+   * Language mapping: English -> en-US (falls back to en-PK), Roman Urdu and Urdu -> ur-PK.
+   * Every error code gets its own honest message. The microphone is prechecked with getUserMedia
+   * when available (tracks stopped immediately). Continuous listening with live interim text;
+   * auto-stops after ~4 seconds of silence or on a second tap / the Stop button.
+   * No audio is stored or sent by this app; the browser's own speech recognition service does it. */
   var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  var VOICE_SILENCE_MS = 4000;
+  var voice = {
+    active: false, starting: false, baseText: '', finalText: '', interimText: '',
+    hadSpeech: false, retryDone: false, wantRetry: false, errorToShow: null, lastError: '',
+    userStopped: false, silenceTimer: null, rec: null, lang: ''
+  };
+
+  function isBraveBrowser() {
+    try { return !!(navigator.brave && typeof navigator.brave.isBrave === 'function'); } catch (e) { return false; }
+  }
+
+  function voiceLangFor(lang) {
+    if (lang === 'en') return 'en-US';
+    return 'ur-PK'; /* Roman Urdu and Urdu are spoken in Urdu */
+  }
+
+  function voiceFallbackLang(lang) {
+    return (lang === 'en-US') ? 'en-PK' : 'en-US';
+  }
+
+  function voiceErrorKey(code) {
+    switch (String(code || '')) {
+      case 'not-allowed':
+      case 'service-not-allowed': return 'micErrNotAllowed';
+      case 'audio-capture': return 'micErrNoMic';
+      case 'network': return 'micErrNetwork';
+      case 'language-not-supported': return 'micErrLang';
+      case 'no-speech': return 'micNoSpeech';
+      case 'brave': return 'micErrBrave';
+      case 'aborted': return '';
+      default: return 'micErr';
+    }
+  }
+
+  function showVoiceError(code) {
+    var key = voiceErrorKey(code);
+    if (!key) { setMicStatus(''); return; }
+    setMicStatus(ui(key), true);
+  }
+
+  function isListeningUi(on) {
+    var btn = $('micBtn');
+    if (btn) {
+      if (btn.classList) btn.classList.toggle('listening', !!on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.setAttribute('aria-label', on ? ui('voiceStop') : ui('micSay'));
+    }
+    var stop = $('voiceStopBtn');
+    if (stop) stop.hidden = !on;
+  }
+
+  function clearVoiceSilenceTimer() {
+    if (voice.silenceTimer) { clearTimeout(voice.silenceTimer); voice.silenceTimer = null; }
+  }
+
+  function armVoiceSilenceTimer() {
+    clearVoiceSilenceTimer();
+    if (!voice.active) return;
+    voice.silenceTimer = setTimeout(function () {
+      if (voice.active && voice.rec) { try { voice.rec.stop(); } catch (e) {} }
+    }, VOICE_SILENCE_MS);
+  }
+
+  function resetVoiceSession() {
+    voice.baseText = '';
+    voice.finalText = '';
+    voice.interimText = '';
+    voice.hadSpeech = false;
+    voice.retryDone = false;
+    voice.wantRetry = false;
+    voice.errorToShow = null;
+    voice.lastError = '';
+    voice.userStopped = false;
+    voice.lang = '';
+    voice.rec = null;
+    clearVoiceSilenceTimer();
+  }
+
+  function voicePrecheck(cb) {
+    /* Ask for the microphone first when supported, so permission and device problems are reported
+     * accurately instead of as "no speech". The audio tracks are stopped immediately. */
+    try {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') return cb(null);
+      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+        try {
+          if (stream && stream.getTracks) stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (e) {} });
+        } catch (e) {}
+        cb(null);
+      }, function (err) {
+        var name = (err && err.name) ? String(err.name) : '';
+        if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'PermissionDeniedError') return cb('not-allowed');
+        if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError' || name === 'NotReadableError' || name === 'TrackStartError') return cb('audio-capture');
+        cb(null);
+      });
+    } catch (e) { cb(null); }
+  }
+
+  function finishVoiceAttempt() {
+    clearVoiceSilenceTimer();
+    voice.active = false;
+    voice.starting = false;
+    state.listening = false;
+    state.recognition = null;
+    var errToShow = voice.errorToShow;
+    voice.errorToShow = null;
+    if (voice.wantRetry && !voice.retryDone) {
+      /* language-not-supported: retry once automatically with the fallback language */
+      voice.wantRetry = false;
+      voice.retryDone = true;
+      startVoiceRecognition(voiceFallbackLang(voice.lang || 'en-US'));
+      return;
+    }
+    voice.wantRetry = false;
+    isListeningUi(false);
+    var heard = (voice.finalText || '').trim();
+    var lastErr = voice.lastError;
+    voice.rec = null;
+    if (errToShow) {
+      showVoiceError(errToShow);
+    } else if (heard) {
+      setMicStatus(ui('micHeard'), false, true);
+      highlightSendButton();
+    } else if (lastErr === 'aborted' || voice.userStopped) {
+      setMicStatus('');
+    } else if (!voice.hadSpeech) {
+      setMicStatus(ui('micNoSpeech'), true);
+    } else {
+      setMicStatus('');
+    }
+    resetVoiceSession();
+  }
+
+  function startVoiceRecognition(lang) {
+    var rec;
+    try { rec = new SpeechRec(); } catch (e) { isListeningUi(false); setMicStatus(ui('micOff'), true); resetVoiceSession(); return; }
+    try {
+      rec.lang = lang;
+      rec.interimResults = true;
+      rec.continuous = true;
+      rec.maxAlternatives = 1;
+    } catch (e) {}
+    voice.lang = lang;
+    voice.rec = rec;
+    var finalSeen = {};
+    rec.onstart = function () {
+      voice.active = true;
+      voice.starting = false;
+      state.listening = true;
+      state.recognition = rec;
+      isListeningUi(true);
+      setMicStatus(ui('micListening'));
+      armVoiceSilenceTimer();
+    };
+    rec.onresult = function (ev) {
+      try {
+        var results = (ev && ev.results) ? ev.results : [];
+        var startIdx = (ev && typeof ev.resultIndex === 'number') ? ev.resultIndex : 0;
+        var interim = '', finalAdd = '';
+        for (var i = startIdx; i < results.length; i++) {
+          var res = results[i];
+          var txt = (res && res[0] && res[0].transcript) ? String(res[0].transcript) : '';
+          if (res && res.isFinal) {
+            if (!finalSeen['i' + i]) { finalSeen['i' + i] = true; finalAdd += ' ' + txt; }
+          } else {
+            interim += ' ' + txt;
+          }
+        }
+        finalAdd = finalAdd.replace(/\s+/g, ' ').trim();
+        interim = interim.replace(/\s+/g, ' ').trim();
+        if (finalAdd) {
+          voice.finalText = ((voice.finalText || '') + ' ' + finalAdd).replace(/\s+/g, ' ').trim();
+          voice.hadSpeech = true;
+        }
+        if (interim) voice.hadSpeech = true;
+        voice.interimText = interim;
+        var live = ((voice.finalText || '') + ' ' + (interim || '')).replace(/\s+/g, ' ').trim();
+        var ta = $('symptomText');
+        var base = voice.baseText || '';
+        if (ta) {
+          ta.value = live ? (base ? base + ' ' + live : live) : base;
+          ta.removeAttribute('aria-invalid');
+          syncSendState();
+        }
+        if (live) invalidateResult();
+        armVoiceSilenceTimer();
+      } catch (e) {}
+    };
+    rec.onerror = function (ev) {
+      var code = (ev && ev.error) ? String(ev.error) : '';
+      voice.lastError = code;
+      if (code === 'aborted') return;
+      if (code === 'language-not-supported' && !voice.retryDone) {
+        voice.wantRetry = true;
+        return;
+      }
+      if (code === 'no-speech') {
+        /* only report "nothing heard" when nothing was heard in this session */
+        if (!voice.hadSpeech) voice.errorToShow = 'no-speech';
+        return;
+      }
+      voice.errorToShow = code;
+    };
+    rec.onend = function () {
+      /* keep what was heard; drop leftover interim text that never became final */
+      var ta = $('symptomText');
+      if (ta) {
+        var base = voice.baseText || '';
+        var fin = (voice.finalText || '').trim();
+        ta.value = fin ? (base ? base + ' ' + fin : fin) : base;
+        syncSendState();
+      }
+      finishVoiceAttempt();
+    };
+    voice.active = true;
+    voice.starting = true;
+    state.listening = true;
+    state.recognition = rec;
+    isListeningUi(true);
+    try { rec.start(); }
+    catch (e) {
+      voice.active = false; voice.starting = false; state.listening = false; state.recognition = null;
+      isListeningUi(false);
+      setMicStatus(ui('micErr'), true);
+      resetVoiceSession();
+    }
+  }
+
+  function stopVoiceListening() {
+    voice.userStopped = true;
+    if (voice.rec) { try { voice.rec.stop(); } catch (e) {} }
+  }
 
   function setupVoice() {
     var btn = $('micBtn');
@@ -1309,68 +1571,23 @@
   }
 
   function toggleVoice() {
-    var btn = $('micBtn');
-    if (state.listening && state.recognition) {
-      try { state.recognition.stop(); } catch (e) {}
+    if (state.running) return;
+    if (state.listening || voice.starting) { stopVoiceListening(); return; }
+    if (!SpeechRec) { setMicStatus(ui('micOff'), true); return; }
+    if (isBraveBrowser()) {
+      /* Brave exposes the API but blocks the speech service: say so before trying */
+      setMicStatus(ui('micErrBrave'), true);
       return;
     }
-    if (!SpeechRec) { setMicStatus(ui('micOff')); return; }
-    var rec;
-    try {
-      rec = new SpeechRec();
-    } catch (e) {
-      btn.hidden = true;
-      setMicStatus(ui('micOff'));
-      return;
-    }
-    try {
-      rec.lang = (state.lang === 'ur') ? 'ur-PK' : 'en-PK';
-      rec.interimResults = true;
-      rec.continuous = false;
-      rec.maxAlternatives = 1;
-    } catch (e) {}
-    var baseText = $('symptomText').value.trim();
-    rec.onstart = function () {
-      state.listening = true;
-      btn.classList.add('listening');
-      btn.setAttribute('aria-pressed', 'true');
-      setMicStatus(ui('micListening'));
-    };
-    rec.onresult = function (ev) {
-      try {
-        var txt = '';
-        for (var i = 0; i < ev.results.length; i++) {
-          txt += ev.results[i][0].transcript;
-        }
-        txt = txt.replace(/\s+/g, ' ').trim();
-        if (txt) {
-          $('symptomText').value = (baseText ? baseText + ' ' : '') + txt;
-          invalidateResult();
-        }
-      } catch (e) {}
-    };
-    rec.onerror = function (ev) {
-      var code = (ev && ev.error) ? ev.error : '';
-      if (code === 'no-speech') setMicStatus(ui('micNoSpeech'));
-      else if (code === 'aborted') setMicStatus('');
-      else setMicStatus(ui('micErr'));
-    };
-    rec.onend = function () {
-      state.listening = false;
-      state.recognition = null;
-      btn.classList.remove('listening');
-      btn.setAttribute('aria-pressed', 'false');
-    };
-    state.recognition = rec;
-    try {
-      rec.start();
-    } catch (e) {
-      state.recognition = null;
-      state.listening = false;
-      btn.classList.remove('listening');
-      btn.setAttribute('aria-pressed', 'false');
-      setMicStatus(ui('micErr'));
-    }
+    resetVoiceSession();
+    voice.baseText = $('symptomText').value.trim();
+    voice.starting = true;
+    setMicStatus(ui('micChecking'));
+    voicePrecheck(function (errCode) {
+      voice.starting = false;
+      if (errCode) { showVoiceError(errCode); return; }
+      startVoiceRecognition(voiceLangFor(state.lang));
+    });
   }
 
   /* ---------- pipeline running + live updates ---------- */
@@ -1475,7 +1692,9 @@
       return;
     }
     $('symptomText').removeAttribute('aria-invalid');
+    if (state.listening || voice.starting) stopVoiceListening();
     setMicStatus('');
+    clearSendHighlight();
     state.input = input;
     state.ai = null;
     state.followUpAnswer = null;
@@ -1485,7 +1704,10 @@
 
   function resetForm() {
     if (state.running) return;
+    if (state.listening || voice.starting) stopVoiceListening();
     $('symptomText').value = '';
+    clearSendHighlight();
+    syncSendState();
     state.answers = { ageGroup: null, duration: null, severity: null, pregnant: null };
     state.input = null;
     state.ai = null;
@@ -1517,8 +1739,9 @@
       try { state.recognition.stop(); } catch (e) {}
     }
     renderStatic();
-    if (state.running) setMicStatus(ui('status_running'));
-    else if (!state.listening) setMicStatus('');
+    if (state.listening) setMicStatus(ui('micListening'));
+    else if (state.running) setMicStatus(ui('status_running'));
+    else setMicStatus('');
     if (state.input) {
       if (state.running) {
         state.pendingRerender = true;
@@ -1556,6 +1779,8 @@
       setLanguage(this.value);
     });
     $('checkBtn').addEventListener('click', onCheck);
+    $('sendBtn').addEventListener('click', onCheck);
+    $('voiceStopBtn').addEventListener('click', stopVoiceListening);
     $('resetBtn').addEventListener('click', resetForm);
     $('symptomText').addEventListener('keydown', function (ev) {
       if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
@@ -1568,6 +1793,8 @@
         this.removeAttribute('aria-invalid');
         if ($('micStatus').classList.contains('is-error')) setMicStatus('');
       }
+      clearSendHighlight();
+      syncSendState();
       invalidateResult();
     });
 

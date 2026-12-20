@@ -1053,3 +1053,66 @@
   };
   Object.keys(add).forEach(function (k) { U[k] = add[k]; });
 })();
+
+/* Voice input + send button strings (English, Roman Urdu, Urdu) */
+(function () {
+  'use strict';
+  var DATA = window.HB_DATA;
+  var U = DATA.UI;
+  var add = {
+    sendBtnLabel: { en: 'Check symptoms', rm: 'Alamaat check karein', ur: 'علامات چیک کریں' },
+    micChecking: { en: 'Checking microphone…', rm: 'Microphone check ho raha hai…', ur: 'مائیکروفون چیک ہو رہا ہے…' },
+    micListening: {
+      en: 'Listening… tap the mic again or wait 4 seconds to stop.',
+      rm: 'Sun rahe hain… rokne ke liye mic par dobara tap karein ya 4 second rukein.',
+      ur: 'سن رہے ہیں… روکنے کے لیے مائیک پر دوبارہ ٹیپ کریں یا 4 سیکنڈ رکیں۔'
+    },
+    voiceStop: { en: 'Stop', rm: 'Rok dein', ur: 'روکیں' },
+    micErrNotAllowed: {
+      en: 'Microphone permission is blocked. Allow the microphone from the address bar (site settings) and tap the mic again. Typing still works.',
+      rm: 'Microphone ki ijazat band hai. Address bar (site settings) se microphone Allow karein aur mic par dobara tap karein. Likh kar bhi bhej sakte hain.',
+      ur: 'مائیکروفون کی اجازت بند ہے۔ ایڈریس بار (سائٹ سیٹنگز) سے مائیکروفون Allow کریں اور مائیک پر دوبارہ ٹیپ کریں۔ لکھ کر بھی بھیج سکتے ہیں۔'
+    },
+    micErrNoMic: {
+      en: 'No microphone was found. Check that a microphone is connected and allowed, then tap the mic again. Typing still works.',
+      rm: 'Koi microphone nahi mila. Check karein ke microphone laga hua aur allowed hai, phir mic par dobara tap karein. Likh kar bhi bhej sakte hain.',
+      ur: 'کوئی مائیکروفون نہیں ملا۔ چیک کریں کہ مائیکروفون لگا ہوا اور اجازت یافتہ ہے، پھر مائیک پر دوبارہ ٹیپ کریں۔ لکھ کر بھی بھیج سکتے ہیں۔'
+    },
+    micErrNetwork: {
+      en: 'This browser could not reach the speech service. Voice works best in Chrome on a phone or laptop. Typing still works.',
+      rm: 'Ye browser speech service tak nahi pohanch saka. Voice Chrome (phone ya laptop) par behtareen chalti hai. Likh kar bhi bhej sakte hain.',
+      ur: 'یہ براؤزر اسپیچ سروس تک نہیں پہنچ سکا۔ وائس Chrome (فون یا لیپ ٹاپ) پر بہترین چلتی ہے۔ لکھ کر بھی بھیج سکتے ہیں۔'
+    },
+    micErrBrave: {
+      en: 'Brave blocks the browser speech service, so voice cannot work here. Open this site in Chrome on a phone or laptop to use voice. Typing still works.',
+      rm: 'Brave browser speech service ko block karta hai, is liye yahan voice nahi chal sakti. Voice ke liye site Chrome (phone ya laptop) mein kholein. Likh kar bhi bhej sakte hain.',
+      ur: 'Brave براؤزر اسپیچ سروس کو بلاک کرتا ہے، اس لیے یہاں وائس نہیں چل سکتی۔ وائس کے لیے سائٹ Chrome (فون یا لیپ ٹاپ) میں کھولیں۔ لکھ کر بھی بھیج سکتے ہیں۔'
+    },
+    micNoSpeech: {
+      en: 'Nothing was heard. Speak closer to the microphone and tap the mic again. Typing still works.',
+      rm: 'Kuch sunai nahi diya. Microphone ke qareeb bol kar mic par dobara tap karein. Likh kar bhi bhej sakte hain.',
+      ur: 'کچھ سنائی نہیں دیا۔ مائیکروفون کے قریب بول کر مائیک پر دوبارہ ٹیپ کریں۔ لکھ کر بھی بھیج سکتے ہیں۔'
+    },
+    micErrLang: {
+      en: 'Speech recognition does not support this language in this browser. Typing still works.',
+      rm: 'Is browser mein is zaban ki speech recognition support nahi hai. Likh kar bhi bhej sakte hain.',
+      ur: 'اس براؤزر میں اس زبان کی اسپیچ ریکگنیشن دستیاب نہیں۔ لکھ کر بھی بھیج سکتے ہیں۔'
+    },
+    micErr: {
+      en: 'Voice could not start on this browser. Type your symptoms instead.',
+      rm: 'Is browser par voice shuru nahi ho saki. Alamaat likh dein.',
+      ur: 'اس براؤزر پر وائس شروع نہیں ہو سکی۔ علامات لکھ دیں۔'
+    },
+    micHeard: {
+      en: 'Voice added. Tap the green send button to check.',
+      rm: 'Voice add ho gayi. Check karne ke liye hara send button dabayein.',
+      ur: 'وائس شامل ہو گئی۔ چیک کرنے کے لیے سبز سینڈ بٹن دبائیں۔'
+    },
+    privacy: {
+      en: 'Your health details stay on this device and are not shared. Voice uses the browser\'s speech recognition, which may send audio to the browser vendor\'s service.',
+      rm: 'Aap ki sehat ki maloomat isi device par rehti hai aur kisi ke sath share nahi hoti. Voice browser ki speech recognition use karti hai, jo audio browser banane wale ki service par bhej sakti hai.',
+      ur: 'آپ کی صحت کی معلومات اسی ڈیوائس پر رہتی ہے اور کسی کے ساتھ شیئر نہیں ہوتیں۔ وائس براؤزر کی اسپیچ ریکگنیشن استعمال کرتی ہے، جو آڈیو براؤزر کمپنی کی سروس پر بھیج سکتی ہے۔'
+    }
+  };
+  Object.keys(add).forEach(function (k) { U[k] = add[k]; });
+})();

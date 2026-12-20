@@ -127,15 +127,28 @@
       <label class="sr-only" for="symptomText" id="symptomLabel">Symptoms</label>
       <div class="input-row">
         <textarea id="symptomText" rows="3" maxlength="500" autocomplete="off" spellcheck="false"></textarea>
-        <button type="button" id="micBtn" class="mic-btn" hidden aria-pressed="false">
-          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
-            <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"></rect>
-            <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
-          </svg>
-          <span class="sr-only" id="micBtnLabel">Speak your symptoms</span>
-        </button>
+        <div class="input-btns">
+          <button type="button" id="micBtn" class="mic-btn" hidden aria-pressed="false">
+            <svg class="mic-ico" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+              <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"></rect>
+              <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
+            </svg>
+            <svg class="mic-stop-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"></rect></svg>
+            <span class="sr-only" id="micBtnLabel">Speak your symptoms</span>
+          </button>
+          <button type="button" id="sendBtn" class="send-btn is-muted" data-action="send" aria-label="Check symptoms" title="Check symptoms" aria-keyshortcuts="Control+Enter Meta+Enter">
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+              <path d="M21 3L3 10.6l6.8 2.6L12.4 21z" fill="currentColor"></path>
+              <path d="M9.8 13.2L21 3" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round"></path>
+            </svg>
+            <span class="sr-only" id="sendBtnLabel">Check symptoms</span>
+          </button>
+        </div>
       </div>
-      <p id="micStatus" class="mic-status" role="status" aria-live="polite"></p>
+      <div class="voice-bar">
+        <span id="micStatus" class="mic-status" role="status" aria-live="polite"></span>
+        <button type="button" id="voiceStopBtn" class="voice-stop" hidden>Stop</button>
+      </div>
 
       <p class="mini-label" id="symLabel">Tap a symptom to add it:</p>
       <div class="sym-grid" id="symGrid"></div>
